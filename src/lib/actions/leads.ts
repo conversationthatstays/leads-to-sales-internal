@@ -1,0 +1,430 @@
+"use server";
+
+import { createClient } from "@/lib/supabase/server";
+import { revalidatePath } from "next/cache";
+import type { LeadPriority } from "@/types/database";
+
+async function getUserId() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user?.id ?? null;
+}
+
+async function logAudit(
+  actorId: string | null,
+  action: string,
+  entityType: string,
+  entityId: string,
+  oldValue: unknown,
+  newValue: unknown
+) {
+  const supabase = await createClient();
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action,
+    entity_type: entityType,
+    entity_id: entityId,
+    old_value: oldValue ?? null,
+    new_value: newValue ?? null,
+  });
+}
+
+async function addActivity(
+  leadId: string,
+  type: string,
+  summary: string,
+  createdBy: string | null,
+  details?: Record<string, unknown>
+) {
+  const supabase = await createClient();
+  await supabase.from("lead_activities").insert({
+    lead_id: leadId,
+    type,
+    summary,
+    details: details ?? null,
+    created_by: createdBy,
+  });
+}
+
+async function notify(recipientId: string, type: string, title: string, body: string, link: string) {
+  const supabase = await createClient();
+  await supabase.from("notifications").insert({ recipient_id: recipientId, type, title, body, link });
+}
+
+export interface DuplicateCheckResult {
+  hasDuplicate: boolean;
+  matches: { id: string; customer_name: string; company_name: string | null; phone: string | null; email: string | null }[];
+}
+
+export async function checkDuplicateLead(phone: string, email: string, company: string): Promise<DuplicateCheckResult> {
+  const supabase = await createClient();
+  const filters: string[] = [];
+  if (phone) filters.push(`phone.eq.${phone}`);
+  if (email) filters.push(`email.eq.${email}`);
+  if (company) filters.push(`company_name.eq.${company}`);
+  if (filters.length === 0) return { hasDuplicate: false, matches: [] };
+
+  const { data } = await supabase
+    .from("leads")
+    .select("id, customer_name, company_name, phone, email")
+    .or(filters.join(","))
+    .limit(5);
+
+  return { hasDuplicate: (data?.length ?? 0) > 0, matches: data ?? [] };
+}
+
+export interface CreateLeadInput {
+  customer_name: string;
+  company_name?: string;
+  designation?: string;
+  phone?: string;
+  alternate_phone?: string;
+  email?: string;
+  location?: string;
+  lead_source_id?: string;
+  product_id?: string;
+  requirement?: string;
+  estimated_deal_value?: number;
+  budget?: number;
+  priority: LeadPriority;
+  assigned_to?: string;
+  stage_id?: string;
+  expected_closing_date?: string;
+  notes?: string;
+}
+
+export async function createLead(input: CreateLeadInput) {
+  const supabase = await createClient();
+  const userId = await getUserId();
+
+  const score = computeLeadScore(input);
+
+  const { data, error } = await supabase
+    .from("leads")
+    .insert({
+      ...input,
+      lead_score: score,
+      created_by: userId,
+      updated_by: userId,
+      next_follow_up_at: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+    })
+    .select()
+    .single();
+
+  if (error) return { error: error.message };
+
+  await addActivity(data.id, "lead_created", `Lead created for ${input.customer_name}`, userId);
+  await logAudit(userId, "lead_created", "lead", data.id, null, input);
+
+  if (input.assigned_to && input.assigned_to !== userId) {
+    await notify(input.assigned_to, "lead_assigned", "New lead assigned", `${input.customer_name} (${input.company_name ?? "—"}) was assigned to you`, `/leads/${data.id}`);
+  }
+
+  revalidatePath("/leads");
+  revalidatePath("/dashboard");
+  revalidatePath("/pipeline");
+  return { data };
+}
+
+function computeLeadScore(input: Partial<CreateLeadInput>): number {
+  let score = 20;
+  if (input.budget && input.budget > 0) score += 20;
+  if (input.estimated_deal_value && input.estimated_deal_value > 500000) score += 20;
+  else if (input.estimated_deal_value && input.estimated_deal_value > 100000) score += 10;
+  if (input.priority === "urgent") score += 25;
+  else if (input.priority === "high") score += 15;
+  else if (input.priority === "medium") score += 5;
+  if (input.requirement && input.requirement.length > 20) score += 10;
+  if (input.expected_closing_date) score += 10;
+  return Math.max(0, Math.min(100, score));
+}
+
+export async function updateLead(id: string, patch: Record<string, unknown>) {
+  const supabase = await createClient();
+  const userId = await getUserId();
+
+  const { data: before } = await supabase.from("leads").select("*").eq("id", id).single();
+
+  const { data, error } = await supabase
+    .from("leads")
+    .update({ ...patch, updated_by: userId })
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) return { error: error.message };
+
+  await logAudit(userId, "lead_updated", "lead", id, before, patch);
+  revalidatePath(`/leads/${id}`);
+  revalidatePath("/leads");
+  revalidatePath("/pipeline");
+  revalidatePath("/dashboard");
+  return { data };
+}
+
+export async function reassignLead(id: string, newAssignee: string, reason?: string) {
+  const supabase = await createClient();
+  const userId = await getUserId();
+
+  const { data: before } = await supabase.from("leads").select("assigned_to, customer_name, company_name").eq("id", id).single();
+
+  await supabase.from("leads").update({ assigned_to: newAssignee, updated_by: userId }).eq("id", id);
+  await supabase.from("lead_assignments").insert({
+    lead_id: id,
+    assigned_from: before?.assigned_to ?? null,
+    assigned_to: newAssignee,
+    assigned_by: userId,
+    reason: reason ?? null,
+  });
+  await addActivity(id, "lead_reassigned", "Lead reassigned", userId, { from: before?.assigned_to, to: newAssignee });
+  await logAudit(userId, "lead_reassigned", "lead", id, { assigned_to: before?.assigned_to }, { assigned_to: newAssignee });
+  await notify(newAssignee, "lead_reassigned", "Lead reassigned to you", `${before?.customer_name ?? "A lead"} (${before?.company_name ?? "—"})`, `/leads/${id}`);
+
+  revalidatePath(`/leads/${id}`);
+  revalidatePath("/leads");
+  revalidatePath("/pipeline");
+  return { success: true };
+}
+
+export async function changeLeadStage(id: string, stageId: string, stageLabel: string) {
+  const supabase = await createClient();
+  const userId = await getUserId();
+
+  await supabase.from("leads").update({ stage_id: stageId, updated_by: userId, last_interaction_at: new Date().toISOString() }).eq("id", id);
+  await addActivity(id, "status_change", `Stage changed to ${stageLabel}`, userId, { stage: stageLabel });
+  await logAudit(userId, "stage_changed", "lead", id, null, { stage: stageLabel });
+
+  revalidatePath(`/leads/${id}`);
+  revalidatePath("/leads");
+  revalidatePath("/pipeline");
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
+export interface MarkWonInput {
+  finalValue: number;
+  closingDate: string;
+  notes?: string;
+}
+
+export async function markLeadWon(id: string, input: MarkWonInput, wonStageId: string) {
+  const supabase = await createClient();
+  const userId = await getUserId();
+
+  const { data: lead } = await supabase.from("leads").select("*").eq("id", id).single();
+  if (!lead) return { error: "Lead not found" };
+
+  await supabase
+    .from("leads")
+    .update({
+      stage_id: wonStageId,
+      status: "won",
+      actual_sales_value: input.finalValue,
+      expected_closing_date: input.closingDate,
+      notes: input.notes ? `${lead.notes ?? ""}\n\n[Won] ${input.notes}`.trim() : lead.notes,
+      updated_by: userId,
+    })
+    .eq("id", id);
+
+  // create or find customer
+  let customerId = lead.customer_id as string | null;
+  if (!customerId) {
+    const { data: customer } = await supabase
+      .from("customers")
+      .insert({
+        company_name: lead.company_name ?? lead.customer_name,
+        primary_contact_name: lead.customer_name,
+        designation: lead.designation,
+        phone: lead.phone,
+        email: lead.email,
+        location: lead.location,
+        account_owner_id: lead.assigned_to,
+        total_revenue: input.finalValue,
+        notes: `Converted from ${lead.lead_code ?? "lead"}.`,
+      })
+      .select()
+      .single();
+    customerId = customer?.id ?? null;
+    if (customerId) {
+      await supabase.from("leads").update({ customer_id: customerId }).eq("id", id);
+    }
+  } else {
+    const { data: existing } = await supabase.from("customers").select("total_revenue").eq("id", customerId).single();
+    await supabase
+      .from("customers")
+      .update({ total_revenue: (existing?.total_revenue ?? 0) + input.finalValue })
+      .eq("id", customerId);
+  }
+
+  await supabase.from("sales").insert({
+    lead_id: id,
+    customer_id: customerId,
+    salesperson_id: lead.assigned_to,
+    amount: input.finalValue,
+    closed_at: input.closingDate,
+    notes: input.notes ?? null,
+  });
+
+  await addActivity(id, "deal_won", `Deal won — ${lead.company_name ?? lead.customer_name}`, userId, { amount: input.finalValue });
+  await logAudit(userId, "deal_won", "lead", id, null, input);
+
+  if (lead.assigned_to) {
+    await notify(lead.assigned_to, "deal_won", "Deal Won! 🎉", `${lead.company_name ?? lead.customer_name} closed for the amount recorded.`, `/customers`);
+  }
+
+  revalidatePath(`/leads/${id}`);
+  revalidatePath("/leads");
+  revalidatePath("/pipeline");
+  revalidatePath("/customers");
+  revalidatePath("/dashboard");
+  return { success: true, customerId };
+}
+
+export interface MarkLostInput {
+  reason: string;
+  competitor?: string;
+  futureFollowUpDate?: string;
+  notes?: string;
+}
+
+export async function markLeadLost(id: string, input: MarkLostInput, lostStageId: string) {
+  const supabase = await createClient();
+  const userId = await getUserId();
+
+  const { data: lead } = await supabase.from("leads").select("*").eq("id", id).single();
+  if (!lead) return { error: "Lead not found" };
+
+  await supabase
+    .from("leads")
+    .update({
+      stage_id: lostStageId,
+      status: "lost",
+      lost_reason: input.reason,
+      lost_competitor: input.competitor ?? null,
+      next_follow_up_at: input.futureFollowUpDate ?? null,
+      notes: input.notes ? `${lead.notes ?? ""}\n\n[Lost] ${input.notes}`.trim() : lead.notes,
+      updated_by: userId,
+    })
+    .eq("id", id);
+
+  await addActivity(id, "deal_lost", `Deal lost — ${input.reason}`, userId, input as unknown as Record<string, unknown>);
+  await logAudit(userId, "deal_lost", "lead", id, null, input);
+
+  revalidatePath(`/leads/${id}`);
+  revalidatePath("/leads");
+  revalidatePath("/pipeline");
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
+export async function addLeadNote(leadId: string, body: string) {
+  const supabase = await createClient();
+  const userId = await getUserId();
+  await supabase.from("lead_notes").insert({ lead_id: leadId, body, created_by: userId });
+  await addActivity(leadId, "note_added", body.slice(0, 120), userId);
+  revalidatePath(`/leads/${leadId}`);
+  return { success: true };
+}
+
+export async function scheduleFollowUp(input: {
+  lead_id?: string;
+  customer_id?: string;
+  owner_id: string;
+  method: string;
+  scheduled_at: string;
+  next_action?: string;
+  priority: LeadPriority;
+}) {
+  const supabase = await createClient();
+  const userId = await getUserId();
+
+  const { error } = await supabase.from("follow_ups").insert({ ...input, created_by: userId, status: "scheduled" });
+  if (error) return { error: error.message };
+
+  if (input.lead_id) {
+    await supabase.from("leads").update({ next_follow_up_at: input.scheduled_at }).eq("id", input.lead_id);
+    await addActivity(input.lead_id, "status_change", "Follow-up scheduled", userId, { scheduled_at: input.scheduled_at });
+  }
+
+  revalidatePath("/follow-ups");
+  revalidatePath("/leads");
+  if (input.lead_id) revalidatePath(`/leads/${input.lead_id}`);
+  return { success: true };
+}
+
+export async function completeFollowUp(id: string, result: string, notes: string, nextFollowUpDate?: string) {
+  const supabase = await createClient();
+  const userId = await getUserId();
+
+  const { data: fu } = await supabase.from("follow_ups").select("*").eq("id", id).single();
+
+  await supabase
+    .from("follow_ups")
+    .update({ status: "completed", result, notes, completed_at: new Date().toISOString() })
+    .eq("id", id);
+
+  if (fu?.lead_id) {
+    await addActivity(fu.lead_id, fu.method === "call" ? "call" : fu.method === "email" ? "email" : fu.method === "whatsapp" ? "whatsapp" : "meeting", `Follow-up completed: ${result}`, userId, { notes });
+    await supabase.from("leads").update({ last_interaction_at: new Date().toISOString() }).eq("id", fu.lead_id);
+
+    if (nextFollowUpDate) {
+      await supabase.from("follow_ups").insert({
+        lead_id: fu.lead_id,
+        owner_id: fu.owner_id,
+        method: fu.method,
+        scheduled_at: nextFollowUpDate,
+        status: "scheduled",
+        priority: fu.priority,
+        previous_interaction: result,
+        created_by: userId,
+      });
+      await supabase.from("leads").update({ next_follow_up_at: nextFollowUpDate }).eq("id", fu.lead_id);
+    }
+  }
+
+  revalidatePath("/follow-ups");
+  revalidatePath("/leads");
+  if (fu?.lead_id) revalidatePath(`/leads/${fu.lead_id}`);
+  return { success: true };
+}
+
+export async function convertLeadToOpportunity(leadId: string) {
+  const supabase = await createClient();
+  const userId = await getUserId();
+
+  const { data: lead } = await supabase.from("leads").select("*").eq("id", leadId).single();
+  if (!lead) return { error: "Lead not found" };
+
+  const { data, error } = await supabase
+    .from("opportunities")
+    .insert({
+      lead_id: leadId,
+      deal_name: `${lead.company_name ?? lead.customer_name} — ${lead.requirement ?? "Deal"}`.slice(0, 120),
+      expected_value: lead.estimated_deal_value ?? 0,
+      probability: lead.probability ?? 20,
+      expected_closing_date: lead.expected_closing_date,
+      product_id: lead.product_id,
+      salesperson_id: lead.assigned_to,
+      stage_id: lead.stage_id,
+      notes: `Created from ${lead.lead_code}`,
+    })
+    .select()
+    .single();
+
+  if (error) return { error: error.message };
+
+  await addActivity(leadId, "status_change", "Converted to opportunity", userId);
+  revalidatePath("/opportunities");
+  revalidatePath(`/leads/${leadId}`);
+  return { data };
+}
+
+export async function archiveLead(id: string) {
+  const supabase = await createClient();
+  const userId = await getUserId();
+  await supabase.from("leads").update({ is_archived: true, status: "archived", updated_by: userId }).eq("id", id);
+  revalidatePath("/leads");
+  return { success: true };
+}
