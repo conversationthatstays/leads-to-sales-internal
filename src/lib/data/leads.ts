@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import type { Lead, LeadActivity, LeadNote } from "@/types/database";
+import { DEMO_MODE } from "@/lib/demo/mode";
+import * as demo from "@/lib/demo/store";
 
 const LEAD_SELECT = `
   *,
@@ -21,6 +23,27 @@ export interface LeadFilters {
 }
 
 export async function getLeads(filters: LeadFilters = {}, page = 1, pageSize = 25) {
+  if (DEMO_MODE) {
+    let leads = demo.allLeadsHydrated();
+    if (filters.search) {
+      const q = filters.search.toLowerCase();
+      leads = leads.filter((l) =>
+        [l.customer_name, l.company_name, l.phone, l.email, l.lead_code].some((v) => v?.toLowerCase().includes(q))
+      );
+    }
+    if (filters.priority) leads = leads.filter((l) => l.priority === filters.priority);
+    if (filters.sourceId) leads = leads.filter((l) => l.lead_source_id === filters.sourceId);
+    if (filters.assignedTo) leads = leads.filter((l) => l.assigned_to === filters.assignedTo);
+    if (filters.status) leads = leads.filter((l) => l.status === filters.status);
+    if (filters.minValue) leads = leads.filter((l) => (l.estimated_deal_value ?? 0) >= filters.minValue!);
+    if (filters.maxValue) leads = leads.filter((l) => (l.estimated_deal_value ?? 0) <= filters.maxValue!);
+    if (filters.stageKey) leads = leads.filter((l) => l.stage?.key === filters.stageKey);
+
+    const total = leads.length;
+    const from = (page - 1) * pageSize;
+    return { leads: leads.slice(from, from + pageSize), total };
+  }
+
   const supabase = await createClient();
   let query = supabase.from("leads").select(LEAD_SELECT, { count: "exact" }).eq("is_archived", false);
 
@@ -47,12 +70,19 @@ export async function getLeads(filters: LeadFilters = {}, page = 1, pageSize = 2
 }
 
 export async function getLeadById(id: string): Promise<Lead | null> {
+  if (DEMO_MODE) return demo.leadByIdHydrated(id);
   const supabase = await createClient();
   const { data } = await supabase.from("leads").select(LEAD_SELECT).eq("id", id).maybeSingle();
   return data as unknown as Lead | null;
 }
 
 export async function getLeadActivities(leadId: string): Promise<LeadActivity[]> {
+  if (DEMO_MODE) {
+    return demo.leadActivities
+      .filter((a) => a.lead_id === leadId)
+      .map((a) => ({ ...a, actor: demo.profiles.find((p) => p.id === a.created_by) ?? null }))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
   const supabase = await createClient();
   const { data } = await supabase
     .from("lead_activities")
@@ -63,6 +93,12 @@ export async function getLeadActivities(leadId: string): Promise<LeadActivity[]>
 }
 
 export async function getLeadNotes(leadId: string): Promise<LeadNote[]> {
+  if (DEMO_MODE) {
+    return demo.leadNotes
+      .filter((n) => n.lead_id === leadId)
+      .map((n) => ({ ...n, actor: demo.profiles.find((p) => p.id === n.created_by) ?? null }))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
   const supabase = await createClient();
   const { data } = await supabase
     .from("lead_notes")

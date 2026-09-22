@@ -1,28 +1,24 @@
 import { getCurrentProfile } from "@/lib/data/current-user";
-import { getLeadSources, getPipelineStages, getProducts, getProfiles, getUnreadNotificationCount } from "@/lib/data/reference";
-import { createClient } from "@/lib/supabase/server";
+import {
+  getLeadSources, getPipelineStages, getProducts, getProfiles, getUnreadNotificationCount, getRecentNotifications,
+} from "@/lib/data/reference";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { MobileBottomNav } from "@/components/layout/mobile-nav";
 import { Topbar } from "@/components/layout/topbar";
 import { QuickAddDialog } from "@/components/layout/quick-add-dialog";
+import { DemoModeBanner } from "@/components/layout/demo-mode-banner";
 import type { AppNotification } from "@/types/database";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { userId, email, profile } = await getCurrentProfile();
-  const supabase = await createClient();
 
-  const [sources, stages, products, profiles, unreadCount, notificationsRes] = await Promise.all([
+  const [sources, stages, products, profiles, unreadCount, recentNotifications] = await Promise.all([
     getLeadSources(),
     getPipelineStages(),
     getProducts(),
     getProfiles(),
     getUnreadNotificationCount(userId),
-    supabase
-      .from("notifications")
-      .select("*")
-      .eq("recipient_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(20),
+    getRecentNotifications(userId, 20),
   ]);
 
   const name = profile?.full_name ?? email.split("@")[0];
@@ -37,8 +33,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
           name={name}
           email={email}
           role={role}
-          notifications={(notificationsRes.data as AppNotification[]) ?? []}
+          notifications={(recentNotifications as AppNotification[]) ?? []}
         />
+        <DemoModeBanner />
         <main className="flex-1 overflow-y-auto scrollbar-thin pb-20 md:pb-0">{children}</main>
       </div>
       <MobileBottomNav />

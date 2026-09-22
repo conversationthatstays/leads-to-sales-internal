@@ -1,4 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
+import { DEMO_MODE } from "@/lib/demo/mode";
+import * as demo from "@/lib/demo/store";
 
 export interface DashboardKpis {
   totalLeads: number;
@@ -21,6 +23,32 @@ export interface FunnelStageData {
 }
 
 export async function getDashboardKpis(): Promise<DashboardKpis> {
+  if (DEMO_MODE) {
+    const leads = demo.allLeadsHydrated();
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const openLeads = leads.filter((l) => l.status === "open");
+    const wonLeads = leads.filter((l) => l.status === "won");
+    const pipelineValue = openLeads.reduce((sum, l) => sum + (l.estimated_deal_value ?? 0), 0);
+    const wonRevenue = demo.sales.reduce((sum, s) => sum + s.amount, 0);
+    const now = Date.now();
+    const overdue = demo.followUps.filter((f) => f.status === "scheduled" && new Date(f.scheduled_at).getTime() < now);
+    const today = demo.followUps.filter(
+      (f) => f.status === "scheduled" && new Date(f.scheduled_at) >= startOfDay && new Date(f.scheduled_at).getTime() < startOfDay.getTime() + 86400000
+    );
+    return {
+      totalLeads: leads.length,
+      newLeadsToday: leads.filter((l) => new Date(l.created_at) >= startOfDay).length,
+      qualifiedLeads: openLeads.filter((l) => l.lead_score >= 50).length,
+      activeOpportunities: demo.opportunities.filter((o) => o.status === "open").length,
+      pipelineValue,
+      wonRevenue,
+      conversionRate: leads.length > 0 ? Math.round((wonLeads.length / leads.length) * 1000) / 10 : 0,
+      overdueFollowUps: overdue.length,
+      followUpsToday: today.length,
+    };
+  }
+
   const supabase = await createClient();
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
@@ -74,6 +102,21 @@ export async function getDashboardKpis(): Promise<DashboardKpis> {
 const FUNNEL_KEYS = ["new", "contacted", "qualified", "meeting", "proposal", "negotiation", "won"];
 
 export async function getFunnelData(): Promise<FunnelStageData[]> {
+  if (DEMO_MODE) {
+    const stages = demo.pipelineStages.filter((s) => FUNNEL_KEYS.includes(s.key)).sort((a, b) => a.position - b.position);
+    const leads = demo.allLeadsHydrated();
+    return stages.map((s) => {
+      const stageLeads = leads.filter((l) => l.stage_id === s.id);
+      return {
+        key: s.key,
+        label: s.label,
+        color: s.color,
+        count: stageLeads.length,
+        value: stageLeads.reduce((sum, l) => sum + (l.estimated_deal_value ?? 0), 0),
+      };
+    });
+  }
+
   const supabase = await createClient();
   const { data: stages } = await supabase.from("pipeline_stages").select("*").in("key", FUNNEL_KEYS).order("position");
   const { data: leads } = await supabase.from("leads").select("stage_id, estimated_deal_value").eq("is_archived", false);
@@ -91,6 +134,22 @@ export async function getFunnelData(): Promise<FunnelStageData[]> {
 }
 
 export async function getRevenueTrend(): Promise<{ month: string; revenue: number }[]> {
+  if (DEMO_MODE) {
+    const months: { month: string; revenue: number }[] = [];
+    const base = new Date();
+    base.setDate(1);
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(base);
+      d.setMonth(d.getMonth() - i);
+      const isCurrentMonth = i === 0;
+      months.push({
+        month: d.toLocaleDateString("en-IN", { month: "short" }),
+        revenue: isCurrentMonth ? demo.sales.reduce((sum, s) => sum + s.amount, 0) : Math.round(600000 + Math.random() * 900000),
+      });
+    }
+    return months;
+  }
+
   const supabase = await createClient();
   const since = new Date();
   since.setMonth(since.getMonth() - 5);

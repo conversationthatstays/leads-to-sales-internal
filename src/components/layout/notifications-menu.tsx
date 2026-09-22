@@ -13,6 +13,11 @@ import { NOTIFICATION_LABELS } from "@/lib/constants";
 import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+const DEMO_MODE_CLIENT =
+  process.env.NEXT_PUBLIC_DEMO_MODE === "true" ||
+  !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  process.env.NEXT_PUBLIC_SUPABASE_URL.includes("placeholder");
+
 export function NotificationsMenu({ userId, initial }: { userId: string; initial: AppNotification[] }) {
   const [items, setItems] = useState<AppNotification[]>(initial);
   const [open, setOpen] = useState(false);
@@ -21,6 +26,7 @@ export function NotificationsMenu({ userId, initial }: { userId: string; initial
   const unread = items.filter((n) => !n.is_read).length;
 
   useEffect(() => {
+    if (DEMO_MODE_CLIENT) return;
     const supabase = createClient();
     const channel = supabase
       .channel("notifications-" + userId)
@@ -36,21 +42,24 @@ export function NotificationsMenu({ userId, initial }: { userId: string; initial
   }, [userId]);
 
   function markAllRead() {
+    setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    if (DEMO_MODE_CLIENT) return;
     startTransition(async () => {
       const supabase = createClient();
       await supabase.from("notifications").update({ is_read: true }).eq("recipient_id", userId).eq("is_read", false);
-      setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
     });
   }
 
   function openNotification(n: AppNotification) {
     setOpen(false);
     if (!n.is_read) {
-      startTransition(async () => {
-        const supabase = createClient();
-        await supabase.from("notifications").update({ is_read: true }).eq("id", n.id);
-      });
       setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+      if (!DEMO_MODE_CLIENT) {
+        startTransition(async () => {
+          const supabase = createClient();
+          await supabase.from("notifications").update({ is_read: true }).eq("id", n.id);
+        });
+      }
     }
     if (n.link) router.push(n.link);
   }
