@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { getRecentNotifications } from "@/lib/data/reference";
 import { getCurrentProfile } from "@/lib/data/current-user";
 import { EmptyState } from "@/components/shared/empty-state";
 import { NOTIFICATION_LABELS } from "@/lib/constants";
@@ -11,15 +11,9 @@ export const dynamic = "force-dynamic";
 
 export default async function NotificationsPage() {
   const { userId } = await getCurrentProfile();
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("notifications")
-    .select("*")
-    .eq("recipient_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(100);
-
+  const data = await getRecentNotifications(userId, 100);
   const notifications = (data as AppNotification[]) ?? [];
+
 
   return (
     <div className="mx-auto max-w-[900px] px-4 sm:px-6 py-6 space-y-5">

@@ -36,14 +36,14 @@ export default async function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
-        <KpiCard label="Total Leads" value={kpis.totalLeads} format={(n) => Math.round(n).toLocaleString("en-IN")} icon={Users} delay={0} hint={`+${kpis.newLeadsToday} new today`} />
-        <KpiCard label="Qualified Leads" value={kpis.qualifiedLeads} format={(n) => Math.round(n).toLocaleString("en-IN")} icon={Sparkles} tone="default" delay={0.03} />
-        <KpiCard label="Active Opportunities" value={kpis.activeOpportunities} format={(n) => Math.round(n).toLocaleString("en-IN")} icon={Target} delay={0.06} />
-        <KpiCard label="Pipeline Value" value={kpis.pipelineValue} format={(n) => formatInrCompact(n)} icon={TrendingUp} delay={0.09} />
-        <KpiCard label="Won Revenue" value={kpis.wonRevenue} format={(n) => formatInrCompact(n)} icon={Trophy} tone="success" delay={0.12} />
-        <KpiCard label="Conversion Rate" value={kpis.conversionRate} format={(n) => `${n.toFixed(1)}%`} icon={Percent} delay={0.15} />
-        <KpiCard label="Follow-ups Today" value={kpis.followUpsToday} format={(n) => Math.round(n).toLocaleString("en-IN")} icon={CircleDollarSign} delay={0.18} />
-        <KpiCard label="Overdue Follow-ups" value={kpis.overdueFollowUps} format={(n) => Math.round(n).toLocaleString("en-IN")} icon={AlarmClock} tone={kpis.overdueFollowUps > 0 ? "danger" : "default"} delay={0.21} />
+        <KpiCard label="Total Leads" value={kpis.totalLeads} formatType="number" iconName="users" delay={0} hint={`+${kpis.newLeadsToday} new today`} />
+        <KpiCard label="Qualified Leads" value={kpis.qualifiedLeads} formatType="number" iconName="sparkles" tone="default" delay={0.03} />
+        <KpiCard label="Active Opportunities" value={kpis.activeOpportunities} formatType="number" iconName="target" delay={0.06} />
+        <KpiCard label="Pipeline Value" value={kpis.pipelineValue} formatType="currency" iconName="trending" delay={0.09} />
+        <KpiCard label="Won Revenue" value={kpis.wonRevenue} formatType="currency" iconName="trophy" tone="success" delay={0.12} />
+        <KpiCard label="Conversion Rate" value={kpis.conversionRate} formatType="percent" iconName="percent" delay={0.15} />
+        <KpiCard label="Follow-ups Today" value={kpis.followUpsToday} formatType="number" iconName="dollar" delay={0.18} />
+        <KpiCard label="Overdue Follow-ups" value={kpis.overdueFollowUps} formatType="number" iconName="alarm" tone={kpis.overdueFollowUps > 0 ? "danger" : "default"} delay={0.21} />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">

@@ -1,4 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
+import { DEMO_MODE } from "@/lib/demo/mode";
+import * as demo from "@/lib/demo/store";
 
 export interface LeadsBySource { name: string; count: number }
 export interface LeadsByStage { name: string; count: number; color: string }
@@ -15,6 +17,20 @@ export interface SalespersonPerformance {
 }
 
 export async function getLeadsBySource(): Promise<LeadsBySource[]> {
+  if (DEMO_MODE) {
+    const leads = demo.leads.filter((l) => !l.is_archived);
+    const sources = demo.leadSources;
+    const counts = new Map<string, number>();
+    for (const l of leads) {
+      const key = l.lead_source_id ?? "unknown";
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return sources
+      .map((s) => ({ name: s.name, count: counts.get(s.id) ?? 0 }))
+      .filter((s) => s.count > 0)
+      .sort((a, b) => b.count - a.count);
+  }
+
   const supabase = await createClient();
   const { data: leads } = await supabase.from("leads").select("lead_source_id").eq("is_archived", false);
   const { data: sources } = await supabase.from("lead_sources").select("id, name");
@@ -31,6 +47,16 @@ export async function getLeadsBySource(): Promise<LeadsBySource[]> {
 }
 
 export async function getLeadsByStage(): Promise<LeadsByStage[]> {
+  if (DEMO_MODE) {
+    const leads = demo.leads.filter((l) => !l.is_archived);
+    const stages = [...demo.pipelineStages].sort((a, b) => a.position - b.position);
+    const counts = new Map<string, number>();
+    for (const l of leads) {
+      if (l.stage_id) counts.set(l.stage_id, (counts.get(l.stage_id) ?? 0) + 1);
+    }
+    return stages.map((s) => ({ name: s.label, count: counts.get(s.id) ?? 0, color: s.color }));
+  }
+
   const supabase = await createClient();
   const { data: leads } = await supabase.from("leads").select("stage_id").eq("is_archived", false);
   const { data: stages } = await supabase.from("pipeline_stages").select("id, label, color, position").order("position");
@@ -43,6 +69,15 @@ export async function getLeadsByStage(): Promise<LeadsByStage[]> {
 }
 
 export async function getWonVsLost(): Promise<{ name: string; value: number }[]> {
+  if (DEMO_MODE) {
+    const won = demo.leads.filter((l) => l.status === "won").length;
+    const lost = demo.leads.filter((l) => l.status === "lost").length;
+    return [
+      { name: "Won", value: won },
+      { name: "Lost", value: lost },
+    ];
+  }
+
   const supabase = await createClient();
   const [won, lost] = await Promise.all([
     supabase.from("leads").select("id", { count: "exact", head: true }).eq("status", "won"),
@@ -55,6 +90,15 @@ export async function getWonVsLost(): Promise<{ name: string; value: number }[]>
 }
 
 export async function getLostReasons(): Promise<{ reason: string; count: number }[]> {
+  if (DEMO_MODE) {
+    const counts = new Map<string, number>();
+    for (const l of demo.leads.filter((x) => x.status === "lost" && x.lost_reason)) {
+      const r = l.lost_reason ?? "Other";
+      counts.set(r, (counts.get(r) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);
+  }
+
   const supabase = await createClient();
   const { data } = await supabase.from("leads").select("lost_reason").eq("status", "lost").not("lost_reason", "is", null);
   const counts = new Map<string, number>();
@@ -66,6 +110,15 @@ export async function getLostReasons(): Promise<{ reason: string; count: number 
 }
 
 export async function getSalesCycleAndDealSize(): Promise<{ avgDealSize: number; avgSalesCycleDays: number }> {
+  if (DEMO_MODE) {
+    const won = demo.leads.filter((l) => l.status === "won");
+    if (won.length === 0) return { avgDealSize: 0, avgSalesCycleDays: 0 };
+    const avgDealSize = won.reduce((sum, l) => sum + (l.actual_sales_value ?? l.estimated_deal_value ?? 0), 0) / won.length;
+    const avgSalesCycleDays =
+      won.reduce((sum, l) => sum + (new Date(l.updated_at).getTime() - new Date(l.created_at).getTime()) / 86400000, 0) / won.length;
+    return { avgDealSize, avgSalesCycleDays: Math.max(1, Math.round(avgSalesCycleDays)) };
+  }
+
   const supabase = await createClient();
   const { data: won } = await supabase.from("leads").select("actual_sales_value, created_at, updated_at").eq("status", "won");
   if (!won || won.length === 0) return { avgDealSize: 0, avgSalesCycleDays: 0 };
@@ -78,6 +131,35 @@ export async function getSalesCycleAndDealSize(): Promise<{ avgDealSize: number;
 }
 
 export async function getSalespersonPerformance(): Promise<SalespersonPerformance[]> {
+  if (DEMO_MODE) {
+    const executives = demo.profiles.filter((p) => p.role === "sales_executive" && p.is_active);
+    const now = new Date().toISOString();
+    return executives
+      .map((p) => {
+        const assignedLeads = demo.leads.filter((l) => l.assigned_to === p.id);
+        const wonLeads = assignedLeads.filter((l) => l.status === "won");
+        const opps = demo.opportunities.filter((o) => o.salesperson_id === p.id);
+        const followUps = demo.followUps.filter((f) => f.owner_id === p.id);
+        const revenue = demo.sales.filter((s) => s.salesperson_id === p.id).reduce((sum, s) => sum + s.amount, 0) ||
+          wonLeads.reduce((sum, l) => sum + (l.actual_sales_value ?? l.estimated_deal_value ?? 0), 0);
+        const overdue = followUps.filter((f) => f.status === "scheduled" && f.scheduled_at < now).length;
+        const conversionRate = assignedLeads.length > 0 ? Math.round((wonLeads.length / assignedLeads.length) * 1000) / 10 : 0;
+
+        return {
+          id: p.id,
+          name: p.full_name,
+          leadsAssigned: assignedLeads.length,
+          followUpsCompleted: followUps.filter((f) => f.status === "completed").length,
+          opportunities: opps.length,
+          dealsWon: wonLeads.length,
+          revenue,
+          conversionRate,
+          overdueFollowUps: overdue,
+        };
+      })
+      .sort((a, b) => b.revenue - a.revenue);
+  }
+
   const supabase = await createClient();
   const { data: profiles } = await supabase.from("profiles").select("id, full_name").eq("role", "sales_executive").eq("is_active", true);
 
@@ -113,3 +195,4 @@ export async function getSalespersonPerformance(): Promise<SalespersonPerformanc
 
   return results.sort((a, b) => b.revenue - a.revenue);
 }
+

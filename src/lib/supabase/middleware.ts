@@ -1,12 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { DEMO_MODE } from "@/lib/demo/mode";
+import { DEMO_MODE, DEMO_COOKIE_NAME } from "@/lib/demo/mode";
 
 const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/auth"];
 
 export async function updateSession(request: NextRequest) {
-  if (DEMO_MODE) {
-    if (request.nextUrl.pathname === "/") {
+  const isDemo = DEMO_MODE || request.cookies.get(DEMO_COOKIE_NAME)?.value === "true";
+
+  if (isDemo) {
+    if (request.nextUrl.pathname === "/" || request.nextUrl.pathname === "/login") {
       const url = request.nextUrl.clone();
       url.pathname = "/dashboard";
       return NextResponse.redirect(url);

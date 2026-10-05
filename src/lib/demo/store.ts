@@ -73,6 +73,54 @@ export const customers: Customer[] = [
   },
 ];
 
+let leadCounter = 0;
+
+function mkLead(input: {
+  customer_name: string; company_name: string; designation: string; phone: string; email: string; location: string;
+  source: string; product: string; requirement: string; value: number; budget: number;
+  priority: Lead["priority"]; score: number; owner: 1 | 2 | 3 | 4; stageKey: string; probability: number;
+  closing: number; nextFollowUp: number | null; notes: string;
+}): Lead {
+  const ownerId = `00000000-0000-0000-0000-00000000000${input.owner}`;
+  const productId = products.find((p) => p.sku === input.product)?.id ?? null;
+  return {
+    id: id(),
+    lead_code: `LEAD-${String(++leadCounter).padStart(6, "0")}`,
+    customer_name: input.customer_name,
+    company_name: input.company_name,
+    designation: input.designation,
+    phone: input.phone,
+    alternate_phone: null,
+    email: input.email,
+    location: input.location,
+    lead_source_id: src(input.source),
+    product_id: productId,
+    requirement: input.requirement,
+    estimated_deal_value: input.value,
+    budget: input.budget,
+    priority: input.priority,
+    lead_score: input.score,
+    assigned_to: ownerId,
+    stage_id: stage(input.stageKey).id,
+    probability: input.probability,
+    expected_closing_date: dateOnly(inDays(input.closing)),
+    last_interaction_at: daysAgo(1),
+    next_follow_up_at: input.nextFollowUp === null ? null : inDays(input.nextFollowUp),
+    notes: input.notes,
+    quotation_value: null,
+    status: "open",
+    actual_sales_value: null,
+    lost_reason: null,
+    lost_competitor: null,
+    customer_id: null,
+    created_by: ownerId,
+    updated_by: ownerId,
+    is_archived: false,
+    created_at: daysAgo(Math.round(Math.random() * 20) + 3),
+    updated_at: daysAgo(1),
+  };
+}
+
 export const leads: Lead[] = [
   mkLead({
     customer_name: "Rohan Mehta", company_name: "Meridian Textiles Pvt Ltd", designation: "Operations Head",
@@ -173,52 +221,6 @@ lostLead.lost_competitor = "Zoho";
 lostLead.quotation_value = 285000;
 leads.push(lostLead);
 
-function mkLead(input: {
-  customer_name: string; company_name: string; designation: string; phone: string; email: string; location: string;
-  source: string; product: string; requirement: string; value: number; budget: number;
-  priority: Lead["priority"]; score: number; owner: 1 | 2 | 3 | 4; stageKey: string; probability: number;
-  closing: number; nextFollowUp: number | null; notes: string;
-}): Lead {
-  const ownerId = `00000000-0000-0000-0000-00000000000${input.owner}`;
-  const productId = products.find((p) => p.sku === input.product)?.id ?? null;
-  return {
-    id: id(),
-    lead_code: `LEAD-${String(leads.length + 1).padStart(6, "0")}`,
-    customer_name: input.customer_name,
-    company_name: input.company_name,
-    designation: input.designation,
-    phone: input.phone,
-    alternate_phone: null,
-    email: input.email,
-    location: input.location,
-    lead_source_id: src(input.source),
-    product_id: productId,
-    requirement: input.requirement,
-    estimated_deal_value: input.value,
-    budget: input.budget,
-    priority: input.priority,
-    lead_score: input.score,
-    assigned_to: ownerId,
-    stage_id: stage(input.stageKey).id,
-    probability: input.probability,
-    expected_closing_date: dateOnly(inDays(input.closing)),
-    last_interaction_at: daysAgo(1),
-    next_follow_up_at: input.nextFollowUp === null ? null : inDays(input.nextFollowUp),
-    notes: input.notes,
-    quotation_value: null,
-    status: "open",
-    actual_sales_value: null,
-    lost_reason: null,
-    lost_competitor: null,
-    customer_id: null,
-    created_by: ownerId,
-    updated_by: ownerId,
-    is_archived: false,
-    created_at: daysAgo(Math.round(Math.random() * 20) + 3),
-    updated_at: daysAgo(1),
-  };
-}
-
 function hydrateLead(l: Lead): Lead {
   return {
     ...l,
@@ -271,6 +273,11 @@ export const followUps: FollowUp[] = leads
     updated_at: l.created_at,
   }));
 
+let oppCounter = 0;
+function opportunitiesCounter() {
+  return ++oppCounter;
+}
+
 export const opportunities: Opportunity[] = leads
   .filter((l) => ["qualified", "meeting", "proposal", "negotiation"].includes(pipelineStages.find((s) => s.id === l.stage_id)?.key ?? ""))
   .map((l) => ({
@@ -292,10 +299,6 @@ export const opportunities: Opportunity[] = leads
     updated_at: l.created_at,
   }));
 
-let oppCounter = 0;
-function opportunitiesCounter() {
-  return ++oppCounter;
-}
 
 function hydrateOpportunity(o: Opportunity): Opportunity {
   return {

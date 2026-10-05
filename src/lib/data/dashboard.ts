@@ -180,6 +180,20 @@ export interface RecentActivityItem {
 }
 
 export async function getRecentActivity(limit = 8): Promise<RecentActivityItem[]> {
+  if (DEMO_MODE) {
+    return demo.leadActivities.slice(0, limit).map((a) => {
+      const actor = demo.profiles.find((p) => p.id === a.created_by);
+      return {
+        id: a.id,
+        type: a.type,
+        summary: a.summary,
+        created_at: a.created_at,
+        lead_id: a.lead_id,
+        actor_name: actor?.full_name ?? null,
+      };
+    });
+  }
+
   const supabase = await createClient();
   const { data } = await supabase
     .from("lead_activities")
@@ -200,3 +214,4 @@ export async function getRecentActivity(limit = 8): Promise<RecentActivityItem[]
     };
   });
 }
+

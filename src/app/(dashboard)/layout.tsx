@@ -7,6 +7,7 @@ import { MobileBottomNav } from "@/components/layout/mobile-nav";
 import { Topbar } from "@/components/layout/topbar";
 import { QuickAddDialog } from "@/components/layout/quick-add-dialog";
 import { DemoModeBanner } from "@/components/layout/demo-mode-banner";
+import { AmbientCanvas } from "@/components/3d/ambient-canvas";
 import type { AppNotification } from "@/types/database";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -25,9 +26,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const role = profile?.role ?? "sales_executive";
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="relative flex h-screen overflow-hidden bg-background">
+      <AmbientCanvas />
       <SidebarNav unreadCount={unreadCount} />
-      <div className="flex flex-1 flex-col min-w-0">
+      <div className="relative z-10 flex flex-1 flex-col min-w-0">
         <Topbar
           userId={userId}
           name={name}
@@ -35,7 +37,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           role={role}
           notifications={(recentNotifications as AppNotification[]) ?? []}
         />
-        <DemoModeBanner />
+        <DemoModeBanner currentUserId={userId} />
         <main className="flex-1 overflow-y-auto scrollbar-thin pb-20 md:pb-0">{children}</main>
       </div>
       <MobileBottomNav />

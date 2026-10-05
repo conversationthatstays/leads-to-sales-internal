@@ -2,7 +2,10 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import type { LeadPriority } from "@/types/database";
+import type { LeadPriority, TaskItem } from "@/types/database";
+import { DEMO_MODE, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
+import * as demo from "@/lib/demo/store";
+import { cookies } from "next/headers";
 
 export interface CreateTaskInput {
   title: string;
@@ -15,6 +18,43 @@ export interface CreateTaskInput {
 }
 
 export async function createTask(input: CreateTaskInput) {
+  if (DEMO_MODE) {
+    const cookieStore = await cookies();
+    const userId = cookieStore.get(DEMO_USER_COOKIE_NAME)?.value || demo.DEMO_USER_ID;
+    const task: TaskItem = {
+      id: demo.newId(),
+      title: input.title,
+      assigned_to: input.assigned_to ?? userId,
+      priority: input.priority,
+      due_date: input.due_date ?? demo.dateOnly(demo.inDays(2)),
+      status: "todo",
+      lead_id: input.lead_id ?? null,
+      customer_id: input.customer_id ?? null,
+      notes: input.notes ?? null,
+      created_by: userId,
+      created_at: demo.now(),
+      updated_at: demo.now(),
+    };
+    demo.tasks.unshift(task);
+
+    if (input.assigned_to && input.assigned_to !== userId) {
+      demo.notifications.unshift({
+        id: demo.newId(),
+        recipient_id: input.assigned_to,
+        type: "task_assigned",
+        title: "New task assigned",
+        body: input.title,
+        link: "/tasks",
+        is_read: false,
+        created_at: demo.now(),
+      });
+    }
+
+    revalidatePath("/tasks");
+    revalidatePath("/dashboard");
+    return { data: task };
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -44,9 +84,20 @@ export async function createTask(input: CreateTaskInput) {
 }
 
 export async function updateTaskStatus(id: string, status: string) {
+  if (DEMO_MODE) {
+    const task = demo.tasks.find((t) => t.id === id);
+    if (task) {
+      task.status = status as any;
+      task.updated_at = demo.now();
+    }
+    revalidatePath("/tasks");
+    return { success: true };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.from("tasks").update({ status }).eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/tasks");
   return { success: true };
 }
+

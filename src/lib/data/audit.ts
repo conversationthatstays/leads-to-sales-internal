@@ -1,7 +1,18 @@
 import { createClient } from "@/lib/supabase/server";
 import type { AuditLog } from "@/types/database";
+import { DEMO_MODE } from "@/lib/demo/mode";
+import * as demo from "@/lib/demo/store";
 
 export async function getAuditLogs(limit = 50): Promise<AuditLog[]> {
+  if (DEMO_MODE) {
+    return demo.auditLogs
+      .map((a) => ({
+        ...a,
+        actor: demo.profiles.find((p) => p.id === a.actor_id) ?? null,
+      }))
+      .slice(0, limit);
+  }
+
   const supabase = await createClient();
   const { data } = await supabase
     .from("audit_logs")
@@ -10,3 +21,4 @@ export async function getAuditLogs(limit = 50): Promise<AuditLog[]> {
     .limit(limit);
   return (data as unknown as AuditLog[]) ?? [];
 }
+

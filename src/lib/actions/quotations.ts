@@ -2,6 +2,10 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { DEMO_MODE, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
+import * as demo from "@/lib/demo/store";
+import { cookies } from "next/headers";
+import type { Quotation } from "@/types/database";
 
 export interface QuotationLineItemInput {
   product_id?: string;
@@ -40,12 +44,77 @@ function computeTotals(items: QuotationLineItemInput[]) {
 }
 
 export async function createQuotation(input: CreateQuotationInput) {
+  const { lineItems, subtotal, discountTotal, taxTotal, grandTotal } = computeTotals(input.items);
+
+  if (DEMO_MODE) {
+    const cookieStore = await cookies();
+    const userId = cookieStore.get(DEMO_USER_COOKIE_NAME)?.value || demo.DEMO_USER_ID;
+    const quoteId = demo.newId();
+    const quoteNumber = `QT-2026-${String(demo.quotations.length + 1).padStart(5, "0")}`;
+
+    const quotation: Quotation = {
+      id: quoteId,
+      quote_number: quoteNumber,
+      version: 1,
+      parent_quotation_id: null,
+      lead_id: input.lead_id ?? null,
+      customer_id: input.customer_id ?? null,
+      contact_person: input.contact_person ?? null,
+      billing_address: input.billing_address ?? null,
+      validity_date: input.validity_date ?? null,
+      payment_terms: input.payment_terms ?? null,
+      notes: input.notes ?? null,
+      subtotal,
+      discount_total: discountTotal,
+      tax_total: taxTotal,
+      grand_total: grandTotal,
+      currency: "INR",
+      status: "draft",
+      approval_status: "not_required",
+      created_by: userId,
+      created_at: demo.now(),
+      updated_at: demo.now(),
+    };
+    demo.quotations.unshift(quotation);
+
+    for (let i = 0; i < lineItems.length; i++) {
+      const item = lineItems[i];
+      demo.quotationItems.push({
+        id: demo.newId(),
+        quotation_id: quoteId,
+        product_id: item.product_id ?? null,
+        description: item.description,
+        quantity: item.quantity,
+        unit_rate: item.unit_rate,
+        discount_percent: item.discount_percent,
+        tax_percent: item.tax_percent,
+        line_total: item.line_total,
+        position: i,
+      });
+    }
+
+    if (input.lead_id) {
+      const lead = demo.leads.find((l) => l.id === input.lead_id);
+      if (lead) {
+        lead.quotation_value = grandTotal;
+        lead.updated_at = demo.now();
+      }
+      demo.addLeadActivity({
+        lead_id: input.lead_id,
+        type: "quotation_sent",
+        summary: `Quotation ${quotation.quote_number} created (₹${grandTotal.toLocaleString("en-IN")})`,
+        created_by: userId,
+      });
+    }
+
+    revalidatePath("/quotations");
+    return { data: quotation };
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-
-  const { lineItems, subtotal, discountTotal, taxTotal, grandTotal } = computeTotals(input.items);
 
   const { data: quotation, error } = await supabase
     .from("quotations")
@@ -100,6 +169,17 @@ export async function createQuotation(input: CreateQuotationInput) {
 }
 
 export async function updateQuotationStatus(id: string, status: string) {
+  if (DEMO_MODE) {
+    const q = demo.quotations.find((x) => x.id === id);
+    if (q) {
+      q.status = status as any;
+      q.updated_at = demo.now();
+    }
+    revalidatePath(`/quotations/${id}`);
+    revalidatePath("/quotations");
+    return { success: true };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.from("quotations").update({ status }).eq("id", id);
   if (error) return { error: error.message };
@@ -107,3 +187,4 @@ export async function updateQuotationStatus(id: string, status: string) {
   revalidatePath("/quotations");
   return { success: true };
 }
+

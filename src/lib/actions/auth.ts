@@ -98,8 +98,44 @@ export async function resetPasswordAction(
   redirect("/dashboard");
 }
 
-export async function signOutAction() {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+import { cookies } from "next/headers";
+import { DEMO_COOKIE_NAME, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
+import { DEMO_USER_ID, profiles as demoProfiles } from "@/lib/demo/store";
+
+export async function enterDemoAction(userId?: string) {
+  const cookieStore = await cookies();
+  const selectedUserId = userId || DEMO_USER_ID;
+  cookieStore.set(DEMO_COOKIE_NAME, "true", { path: "/", maxAge: 60 * 60 * 24 * 7 });
+  cookieStore.set(DEMO_USER_COOKIE_NAME, selectedUserId, { path: "/", maxAge: 60 * 60 * 24 * 7 });
+  redirect("/dashboard");
+}
+
+export async function switchDemoUserAction(userId: string) {
+  const cookieStore = await cookies();
+  cookieStore.set(DEMO_COOKIE_NAME, "true", { path: "/", maxAge: 60 * 60 * 24 * 7 });
+  cookieStore.set(DEMO_USER_COOKIE_NAME, userId, { path: "/", maxAge: 60 * 60 * 24 * 7 });
+  redirect("/dashboard");
+}
+
+export async function exitDemoAction() {
+  const cookieStore = await cookies();
+  cookieStore.delete(DEMO_COOKIE_NAME);
+  cookieStore.delete(DEMO_USER_COOKIE_NAME);
   redirect("/login");
 }
+
+export async function signOutAction() {
+  const cookieStore = await cookies();
+  cookieStore.delete(DEMO_COOKIE_NAME);
+  cookieStore.delete(DEMO_USER_COOKIE_NAME);
+
+  try {
+    const supabase = await createClient();
+    await supabase.auth.signOut();
+  } catch {
+    // Ignore error if supabase is unconfigured
+  }
+
+  redirect("/login");
+}
+
