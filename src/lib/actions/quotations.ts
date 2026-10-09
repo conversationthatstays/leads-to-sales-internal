@@ -103,6 +103,7 @@ export async function createQuotation(input: CreateQuotationInput) {
         lead_id: input.lead_id,
         type: "quotation_sent",
         summary: `Quotation ${quotation.quote_number} created (₹${grandTotal.toLocaleString("en-IN")})`,
+        details: {},
         created_by: userId,
       });
     }

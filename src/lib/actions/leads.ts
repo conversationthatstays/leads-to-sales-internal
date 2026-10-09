@@ -573,7 +573,6 @@ export async function addLeadNote(leadId: string, body: string) {
       body,
       created_by: userId,
       created_at: demo.now(),
-      updated_at: demo.now(),
     });
     await addActivity(leadId, "note_added", body.slice(0, 120), userId);
     revalidatePath(`/leads/${leadId}`);

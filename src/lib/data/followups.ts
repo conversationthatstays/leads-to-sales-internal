@@ -8,21 +8,8 @@ function hydrateFollowUp(f: FollowUp): FollowUp {
   const owner = demo.profiles.find((p) => p.id === f.owner_id);
   return {
     ...f,
-    lead: lead
-      ? {
-          id: lead.id,
-          customer_name: lead.customer_name,
-          company_name: lead.company_name,
-          priority: lead.priority,
-          phone: lead.phone,
-        }
-      : null,
-    owner: owner
-      ? {
-          id: owner.id,
-          full_name: owner.full_name,
-        }
-      : null,
+    lead: (lead as unknown as FollowUp["lead"]) ?? null,
+    owner: (owner as unknown as FollowUp["owner"]) ?? null,
   };
 }
 

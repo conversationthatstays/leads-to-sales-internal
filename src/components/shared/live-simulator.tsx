@@ -46,11 +46,10 @@ export function LiveSimulator() {
         estimated_deal_value: dealVal,
         budget: dealVal + 50000,
         priority: dealVal > 500000 ? "urgent" : "high",
-        probability: 50,
         requirement: `Enterprise deployment requested via Live Inbound Stream for ${comp}.`,
       });
 
-      if (res.success) {
+      if (!("error" in res && res.error)) {
         setLastEvent(`📥 Inbound Lead: ${name} (${comp}) · ₹${(dealVal / 100000).toFixed(1)}L`);
         setEventCount((c) => c + 1);
         toast.success(`⚡ New Live Lead: ${name}`, {
