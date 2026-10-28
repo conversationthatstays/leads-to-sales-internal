@@ -54,6 +54,7 @@ export interface Product {
   id: string;
   name: string;
   sku: string | null;
+  category?: string | null;
   description: string | null;
   unit_rate: number;
   currency: string;
@@ -92,6 +93,7 @@ export interface Lead {
   location: string | null;
   lead_source_id: string | null;
   product_id: string | null;
+  custom_product_name?: string | null;
   requirement: string | null;
   estimated_deal_value: number | null;
   budget: number | null;
@@ -120,6 +122,8 @@ export interface Lead {
   stage?: PipelineStage | null;
   source?: LeadSource | null;
   product?: Product | null;
+  products?: Product[];
+  product_ids?: string[];
 }
 
 export interface LeadActivity {
@@ -173,6 +177,7 @@ export interface Opportunity {
   probability: number;
   expected_closing_date: string | null;
   product_id: string | null;
+  custom_product_name?: string | null;
   salesperson_id: string | null;
   stage_id: string | null;
   competitor: string | null;
@@ -197,6 +202,7 @@ export interface Quotation {
   validity_date: string | null;
   payment_terms: string | null;
   notes: string | null;
+  custom_product_name?: string | null;
   subtotal: number;
   discount_total: number;
   tax_total: number;
@@ -210,6 +216,15 @@ export interface Quotation {
   items?: QuotationItem[];
   lead?: Lead | null;
   customer?: Customer | null;
+}
+
+export interface LeadProduct {
+  id: string;
+  lead_id: string;
+  product_id: string | null;
+  custom_product_name: string | null;
+  created_at: string;
+  product?: Product | null;
 }
 
 export interface QuotationItem {

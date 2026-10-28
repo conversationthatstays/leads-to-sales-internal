@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { useQuickAddStore } from "@/hooks/use-quick-add-store";
 import { createLead, checkDuplicateLead } from "@/lib/actions/leads";
@@ -27,6 +27,15 @@ const TITLES: Record<string, string> = {
   quotation: "New Quotation",
 };
 
+const CATEGORY_ORDER = [
+  "Telecom Network Implementation",
+  "IT and Network Infrastructure",
+  "Managed Services",
+  "Staffing and Resource Management",
+  "Project Management & Professional Services",
+  "Other / Custom Product or Service",
+];
+
 export function QuickAddDialog({
   sources, stages, products, profiles,
 }: {
@@ -39,11 +48,37 @@ export function QuickAddDialog({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
+  const [selectedLeadProductId, setSelectedLeadProductId] = useState<string>("");
+  const [selectedOppProductId, setSelectedOppProductId] = useState<string>("");
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset transient warning when switching quick-add type
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset transient warning and custom inputs when switching type
     setDuplicateWarning(null);
+    setSelectedLeadProductId("");
+    setSelectedOppProductId("");
   }, [type]);
+
+  const groupedProducts = useMemo(() => {
+    const map = new Map<string, Product[]>();
+    for (const cat of CATEGORY_ORDER) {
+      map.set(cat, []);
+    }
+    for (const p of products) {
+      const cat = p.category && map.has(p.category) ? p.category : "Other / Custom Product or Service";
+      map.get(cat)?.push(p);
+    }
+    return Array.from(map.entries()).filter(([, list]) => list.length > 0);
+  }, [products]);
+
+  const isLeadCustomProduct = useMemo(() => {
+    const p = products.find((prod) => prod.id === selectedLeadProductId);
+    return !!p && (p.sku === "CUST-OTHER" || p.name.toLowerCase().includes("other / custom") || (p.category ?? "").toLowerCase().includes("other"));
+  }, [products, selectedLeadProductId]);
+
+  const isOppCustomProduct = useMemo(() => {
+    const p = products.find((prod) => prod.id === selectedOppProductId);
+    return !!p && (p.sku === "CUST-OTHER" || p.name.toLowerCase().includes("other / custom") || (p.category ?? "").toLowerCase().includes("other"));
+  }, [products, selectedOppProductId]);
 
   if (!type) return null;
 
@@ -51,6 +86,13 @@ export function QuickAddDialog({
     const phone = String(formData.get("phone") ?? "");
     const email = String(formData.get("email") ?? "");
     const company = String(formData.get("company_name") ?? "");
+    const productId = selectedLeadProductId || String(formData.get("product_id") ?? "") || undefined;
+    const customProductName = String(formData.get("custom_product_name") ?? "").trim() || undefined;
+
+    if (isLeadCustomProduct && !customProductName) {
+      toast.error("Enter Product / Service Name is required for custom services");
+      return;
+    }
 
     const dup = await checkDuplicateLead(phone, email, company);
     if (dup.hasDuplicate && !duplicateWarning) {
@@ -68,7 +110,8 @@ export function QuickAddDialog({
         email: email || undefined,
         location: String(formData.get("location") ?? "") || undefined,
         lead_source_id: String(formData.get("lead_source_id") ?? "") || undefined,
-        product_id: String(formData.get("product_id") ?? "") || undefined,
+        product_id: productId,
+        custom_product_name: customProductName,
         requirement: String(formData.get("requirement") ?? "") || undefined,
         estimated_deal_value: Number(formData.get("estimated_deal_value") ?? 0) || undefined,
         priority: (String(formData.get("priority") ?? "medium")) as "low" | "medium" | "high" | "urgent",
@@ -122,11 +165,20 @@ export function QuickAddDialog({
   }
 
   async function handleOpportunitySubmit(formData: FormData) {
+    const productId = selectedOppProductId || String(formData.get("product_id") ?? "") || undefined;
+    const customProductName = String(formData.get("custom_product_name") ?? "").trim() || undefined;
+
+    if (isOppCustomProduct && !customProductName) {
+      toast.error("Enter Product / Service Name is required for custom services");
+      return;
+    }
+
     startTransition(async () => {
       const result = await createOpportunity({
         deal_name: String(formData.get("deal_name") ?? ""),
         expected_value: Number(formData.get("expected_value") ?? 0),
-        product_id: String(formData.get("product_id") ?? "") || undefined,
+        product_id: productId,
+        custom_product_name: customProductName,
         salesperson_id: String(formData.get("salesperson_id") ?? "") || undefined,
         expected_closing_date: String(formData.get("expected_closing_date") ?? "") || undefined,
       });
@@ -168,7 +220,7 @@ export function QuickAddDialog({
               <div className="space-y-1.5">
                 <Label>Priority</Label>
                 <Select name="priority" defaultValue="medium">
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="low">Low</SelectItem>
                     <SelectItem value="medium">Medium</SelectItem>
@@ -182,7 +234,7 @@ export function QuickAddDialog({
               <div className="space-y-1.5">
                 <Label>Lead source</Label>
                 <Select name="lead_source_id">
-                  <SelectTrigger><SelectValue placeholder="Select source" /></SelectTrigger>
+                  <SelectTrigger className="w-full"><SelectValue placeholder="Select source" /></SelectTrigger>
                   <SelectContent>
                     {sources.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
                   </SelectContent>
@@ -190,20 +242,51 @@ export function QuickAddDialog({
               </div>
               <div className="space-y-1.5">
                 <Label>Product / service</Label>
-                <Select name="product_id">
-                  <SelectTrigger><SelectValue placeholder="Select product" /></SelectTrigger>
-                  <SelectContent>
-                    {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                <Select
+                  name="product_id"
+                  value={selectedLeadProductId}
+                  onValueChange={(val) => setSelectedLeadProductId(val ?? "")}
+                >
+                  <SelectTrigger className="w-full"><SelectValue placeholder="Select product / service" /></SelectTrigger>
+                  <SelectContent className="max-h-64">
+                    {groupedProducts.map(([category, items]) => (
+                      <SelectGroup key={category}>
+                        <SelectLabel className="text-[11px] font-semibold text-primary px-2 py-1 uppercase tracking-wider">
+                          {category}
+                        </SelectLabel>
+                        {items.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.name}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
             </div>
+
+            {isLeadCustomProduct && (
+              <div className="space-y-1.5 rounded-lg border border-primary/20 bg-primary/5 p-3">
+                <Label htmlFor="custom_product_name" className="text-xs font-semibold text-primary">
+                  Enter Product / Service Name <span className="text-danger">*</span>
+                </Label>
+                <Input
+                  id="custom_product_name"
+                  name="custom_product_name"
+                  placeholder="Type your required product or service..."
+                  required
+                  autoFocus
+                />
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3">
               <Field label="Estimated value (₹)" name="estimated_deal_value" type="number" />
               <div className="space-y-1.5">
                 <Label>Assign to</Label>
                 <Select name="assigned_to">
-                  <SelectTrigger><SelectValue placeholder="Unassigned" /></SelectTrigger>
+                  <SelectTrigger className="w-full"><SelectValue placeholder="Unassigned" /></SelectTrigger>
                   <SelectContent>
                     {profiles.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}
                   </SelectContent>
@@ -244,7 +327,7 @@ export function QuickAddDialog({
               <div className="space-y-1.5">
                 <Label>Assign to</Label>
                 <Select name="assigned_to">
-                  <SelectTrigger><SelectValue placeholder="Select user" /></SelectTrigger>
+                  <SelectTrigger className="w-full"><SelectValue placeholder="Select user" /></SelectTrigger>
                   <SelectContent>
                     {profiles.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}
                   </SelectContent>
@@ -253,7 +336,7 @@ export function QuickAddDialog({
               <div className="space-y-1.5">
                 <Label>Priority</Label>
                 <Select name="priority" defaultValue="medium">
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="low">Low</SelectItem>
                     <SelectItem value="medium">Medium</SelectItem>
@@ -284,24 +367,55 @@ export function QuickAddDialog({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Product</Label>
-                <Select name="product_id">
-                  <SelectTrigger><SelectValue placeholder="Select product" /></SelectTrigger>
-                  <SelectContent>
-                    {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                <Label>Product / Service</Label>
+                <Select
+                  name="product_id"
+                  value={selectedOppProductId}
+                  onValueChange={(val) => setSelectedOppProductId(val ?? "")}
+                >
+                  <SelectTrigger className="w-full"><SelectValue placeholder="Select product / service" /></SelectTrigger>
+                  <SelectContent className="max-h-64">
+                    {groupedProducts.map(([category, items]) => (
+                      <SelectGroup key={category}>
+                        <SelectLabel className="text-[11px] font-semibold text-primary px-2 py-1 uppercase tracking-wider">
+                          {category}
+                        </SelectLabel>
+                        {items.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.name}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Salesperson</Label>
                 <Select name="salesperson_id">
-                  <SelectTrigger><SelectValue placeholder="Select user" /></SelectTrigger>
+                  <SelectTrigger className="w-full"><SelectValue placeholder="Select user" /></SelectTrigger>
                   <SelectContent>
                     {profiles.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
             </div>
+
+            {isOppCustomProduct && (
+              <div className="space-y-1.5 rounded-lg border border-primary/20 bg-primary/5 p-3">
+                <Label htmlFor="opp_custom_product_name" className="text-xs font-semibold text-primary">
+                  Enter Product / Service Name <span className="text-danger">*</span>
+                </Label>
+                <Input
+                  id="opp_custom_product_name"
+                  name="custom_product_name"
+                  placeholder="Type your required product or service..."
+                  required
+                  autoFocus
+                />
+              </div>
+            )}
+
             <DialogFooter>
               <Button type="button" variant="outline" onClick={close}>Cancel</Button>
               <Button type="submit" disabled={pending}>{pending ? "Creating…" : "Create Opportunity"}</Button>

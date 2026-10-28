@@ -13,6 +13,7 @@ export interface CreateOpportunityInput {
   lead_id?: string;
   customer_id?: string;
   product_id?: string;
+  custom_product_name?: string;
   salesperson_id?: string;
   stage_id?: string;
   expected_closing_date?: string;
@@ -32,6 +33,7 @@ export async function createOpportunity(input: CreateOpportunityInput) {
       lead_id: input.lead_id ?? null,
       customer_id: input.customer_id ?? null,
       product_id: input.product_id ?? null,
+      custom_product_name: input.custom_product_name ?? null,
       salesperson_id: input.salesperson_id ?? userId,
       stage_id: input.stage_id ?? demo.pipelineStages[0].id,
       expected_closing_date: input.expected_closing_date ?? demo.dateOnly(demo.inDays(30)),

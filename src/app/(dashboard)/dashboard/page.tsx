@@ -19,10 +19,10 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const { profile } = await getCurrentProfile();
   const [kpis, funnel, revenueTrend, activity, overdue] = await Promise.all([
-    getDashboardKpis(),
-    getFunnelData(),
-    getRevenueTrend(),
-    getRecentActivity(8),
+    getDashboardKpis(profile),
+    getFunnelData(profile),
+    getRevenueTrend(profile),
+    getRecentActivity(8, profile),
     getOverdueFollowUps(5),
   ]);
 

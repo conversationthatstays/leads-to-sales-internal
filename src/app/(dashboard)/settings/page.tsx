@@ -80,9 +80,32 @@ export default async function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="products" className="mt-4">
-          <Card><CardHeader><CardTitle className="text-base">Products &amp; Services</CardTitle></CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              {products.map((p) => <Badge key={p.id} variant="secondary">{p.name}</Badge>)}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Products &amp; Services ({products.length})</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {Array.from(
+                products.reduce((acc, p) => {
+                  const cat = p.category || "Other / Custom Product or Service";
+                  if (!acc.has(cat)) acc.set(cat, []);
+                  acc.get(cat)!.push(p);
+                  return acc;
+                }, new Map<string, typeof products>()).entries()
+              ).map(([category, items]) => (
+                <div key={category} className="space-y-2">
+                  <p className="text-xs font-semibold text-primary uppercase tracking-wider">
+                    {category} ({items.length})
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {items.map((p) => (
+                      <Badge key={p.id} variant="secondary" className="text-xs font-normal">
+                        {p.name}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </CardContent>
           </Card>
         </TabsContent>

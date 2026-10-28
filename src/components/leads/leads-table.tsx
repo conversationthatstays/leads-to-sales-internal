@@ -43,7 +43,12 @@ export function LeadsTable({ leads }: { leads: Lead[] }) {
                 <td className="px-4 py-3">
                   <Link href={`/leads/${lead.id}`} className="block">
                     <p className="font-medium text-foreground">{lead.customer_name}</p>
-                    <p className="text-xs text-muted-foreground">{lead.company_name ?? "—"}</p>
+                    <p className="text-xs text-muted-foreground truncate max-w-xs">
+                      {lead.company_name ?? "—"}
+                      {(lead.custom_product_name || lead.product?.name) && (
+                        <span> · {lead.custom_product_name ?? lead.product?.name}</span>
+                      )}
+                    </p>
                   </Link>
                 </td>
                 <td className="px-4 py-3">

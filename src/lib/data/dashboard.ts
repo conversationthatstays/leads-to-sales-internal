@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { DEMO_MODE } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
+import type { Profile } from "@/types/database";
 
 export interface DashboardKpis {
   totalLeads: number;
@@ -22,25 +23,42 @@ export interface FunnelStageData {
   value: number;
 }
 
-export async function getDashboardKpis(): Promise<DashboardKpis> {
+export async function getDashboardKpis(profile?: Profile | null): Promise<DashboardKpis> {
   if (DEMO_MODE) {
-    const leads = demo.allLeadsHydrated();
+    let leads = demo.allLeadsHydrated();
+    let sales = demo.sales;
+    let opportunities = demo.opportunities;
+    let followUps = demo.followUps;
+
+    if (profile?.role === "sales_executive") {
+      leads = leads.filter((l) => l.assigned_to === profile.id || l.created_by === profile.id);
+      sales = sales.filter((s) => s.salesperson_id === profile.id);
+      opportunities = opportunities.filter((o) => o.salesperson_id === profile.id);
+      followUps = followUps.filter((f) => f.owner_id === profile.id || f.created_by === profile.id);
+    } else if (profile?.role === "sales_manager") {
+      const teamIds = demo.profiles.filter((p) => p.manager_id === profile.id || p.id === profile.id).map((p) => p.id);
+      leads = leads.filter((l) => (l.assigned_to && teamIds.includes(l.assigned_to)) || l.created_by === profile.id);
+      sales = sales.filter((s) => s.salesperson_id && teamIds.includes(s.salesperson_id));
+      opportunities = opportunities.filter((o) => o.salesperson_id && teamIds.includes(o.salesperson_id));
+      followUps = followUps.filter((f) => (f.owner_id && teamIds.includes(f.owner_id)) || f.created_by === profile.id);
+    }
+
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
     const openLeads = leads.filter((l) => l.status === "open");
     const wonLeads = leads.filter((l) => l.status === "won");
     const pipelineValue = openLeads.reduce((sum, l) => sum + (l.estimated_deal_value ?? 0), 0);
-    const wonRevenue = demo.sales.reduce((sum, s) => sum + s.amount, 0);
+    const wonRevenue = sales.reduce((sum, s) => sum + s.amount, 0);
     const now = Date.now();
-    const overdue = demo.followUps.filter((f) => f.status === "scheduled" && new Date(f.scheduled_at).getTime() < now);
-    const today = demo.followUps.filter(
+    const overdue = followUps.filter((f) => f.status === "scheduled" && new Date(f.scheduled_at).getTime() < now);
+    const today = followUps.filter(
       (f) => f.status === "scheduled" && new Date(f.scheduled_at) >= startOfDay && new Date(f.scheduled_at).getTime() < startOfDay.getTime() + 86400000
     );
     return {
       totalLeads: leads.length,
       newLeadsToday: leads.filter((l) => new Date(l.created_at) >= startOfDay).length,
       qualifiedLeads: openLeads.filter((l) => l.lead_score >= 50).length,
-      activeOpportunities: demo.opportunities.filter((o) => o.status === "open").length,
+      activeOpportunities: opportunities.filter((o) => o.status === "open").length,
       pipelineValue,
       wonRevenue,
       conversionRate: leads.length > 0 ? Math.round((wonLeads.length / leads.length) * 1000) / 10 : 0,
@@ -53,6 +71,7 @@ export async function getDashboardKpis(): Promise<DashboardKpis> {
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
 
+  // In Supabase mode, PostgreSQL RLS policies enforce role-scoping on authenticated calls
   const [
     totalLeadsRes,
     newLeadsRes,
@@ -101,10 +120,17 @@ export async function getDashboardKpis(): Promise<DashboardKpis> {
 
 const FUNNEL_KEYS = ["new", "contacted", "qualified", "meeting", "proposal", "negotiation", "won"];
 
-export async function getFunnelData(): Promise<FunnelStageData[]> {
+export async function getFunnelData(profile?: Profile | null): Promise<FunnelStageData[]> {
   if (DEMO_MODE) {
     const stages = demo.pipelineStages.filter((s) => FUNNEL_KEYS.includes(s.key)).sort((a, b) => a.position - b.position);
-    const leads = demo.allLeadsHydrated();
+    let leads = demo.allLeadsHydrated();
+    if (profile?.role === "sales_executive") {
+      leads = leads.filter((l) => l.assigned_to === profile.id || l.created_by === profile.id);
+    } else if (profile?.role === "sales_manager") {
+      const teamIds = demo.profiles.filter((p) => p.manager_id === profile.id || p.id === profile.id).map((p) => p.id);
+      leads = leads.filter((l) => (l.assigned_to && teamIds.includes(l.assigned_to)) || l.created_by === profile.id);
+    }
+
     return stages.map((s) => {
       const stageLeads = leads.filter((l) => l.stage_id === s.id);
       return {
@@ -133,35 +159,39 @@ export async function getFunnelData(): Promise<FunnelStageData[]> {
   });
 }
 
-export async function getRevenueTrend(): Promise<{ month: string; revenue: number }[]> {
+export async function getRevenueTrend(profile?: Profile | null): Promise<{ month: string; revenue: number }[]> {
+  const base = new Date();
+  base.setDate(1);
+  const buckets = new Map<string, number>();
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(base);
+    d.setMonth(d.getMonth() - i);
+    buckets.set(d.toLocaleDateString("en-IN", { month: "short" }), 0);
+  }
+
   if (DEMO_MODE) {
-    const months: { month: string; revenue: number }[] = [];
-    const base = new Date();
-    base.setDate(1);
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(base);
-      d.setMonth(d.getMonth() - i);
-      const isCurrentMonth = i === 0;
-      months.push({
-        month: d.toLocaleDateString("en-IN", { month: "short" }),
-        revenue: isCurrentMonth ? demo.sales.reduce((sum, s) => sum + s.amount, 0) : Math.round(600000 + Math.random() * 900000),
-      });
+    let salesList = demo.sales;
+    if (profile?.role === "sales_executive") {
+      salesList = salesList.filter((s) => s.salesperson_id === profile.id);
+    } else if (profile?.role === "sales_manager") {
+      const teamIds = demo.profiles.filter((p) => p.manager_id === profile.id || p.id === profile.id).map((p) => p.id);
+      salesList = salesList.filter((s) => s.salesperson_id && teamIds.includes(s.salesperson_id));
     }
-    return months;
+    for (const row of salesList) {
+      const d = new Date(row.closed_at);
+      const key = d.toLocaleDateString("en-IN", { month: "short" });
+      if (buckets.has(key)) {
+        buckets.set(key, (buckets.get(key) ?? 0) + row.amount);
+      }
+    }
+    return Array.from(buckets.entries()).map(([month, revenue]) => ({ month, revenue }));
   }
 
   const supabase = await createClient();
-  const since = new Date();
+  const since = new Date(base);
   since.setMonth(since.getMonth() - 5);
-  since.setDate(1);
   const { data } = await supabase.from("sales").select("amount, closed_at").gte("closed_at", since.toISOString().slice(0, 10));
 
-  const buckets = new Map<string, number>();
-  for (let i = 0; i < 6; i++) {
-    const d = new Date(since);
-    d.setMonth(d.getMonth() + i);
-    buckets.set(d.toLocaleDateString("en-IN", { month: "short" }), 0);
-  }
   for (const row of data ?? []) {
     const d = new Date(row.closed_at);
     const key = d.toLocaleDateString("en-IN", { month: "short" });
@@ -179,9 +209,18 @@ export interface RecentActivityItem {
   actor_name: string | null;
 }
 
-export async function getRecentActivity(limit = 8): Promise<RecentActivityItem[]> {
+export async function getRecentActivity(limit = 8, profile?: Profile | null): Promise<RecentActivityItem[]> {
   if (DEMO_MODE) {
-    return demo.leadActivities.slice(0, limit).map((a) => {
+    let activities = demo.leadActivities;
+    if (profile?.role === "sales_executive") {
+      const myLeadIds = new Set(demo.leads.filter((l) => l.assigned_to === profile.id || l.created_by === profile.id).map((l) => l.id));
+      activities = activities.filter((a) => myLeadIds.has(a.lead_id));
+    } else if (profile?.role === "sales_manager") {
+      const teamIds = demo.profiles.filter((p) => p.manager_id === profile.id || p.id === profile.id).map((p) => p.id);
+      const teamLeadIds = new Set(demo.leads.filter((l) => (l.assigned_to && teamIds.includes(l.assigned_to)) || l.created_by === profile.id).map((l) => l.id));
+      activities = activities.filter((a) => teamLeadIds.has(a.lead_id));
+    }
+    return activities.slice(0, limit).map((a) => {
       const actor = demo.profiles.find((p) => p.id === a.created_by);
       return {
         id: a.id,
@@ -214,4 +253,3 @@ export async function getRecentActivity(limit = 8): Promise<RecentActivityItem[]
     };
   });
 }
-

@@ -145,6 +145,7 @@ export interface CreateLeadInput {
   location?: string;
   lead_source_id?: string;
   product_id?: string;
+  custom_product_name?: string;
   requirement?: string;
   estimated_deal_value?: number;
   budget?: number;
@@ -172,6 +173,7 @@ export async function createLead(input: CreateLeadInput) {
       location: input.location ?? null,
       lead_source_id: input.lead_source_id ?? null,
       product_id: input.product_id ?? null,
+      custom_product_name: input.custom_product_name ?? null,
       requirement: input.requirement ?? null,
       estimated_deal_value: input.estimated_deal_value ?? null,
       budget: input.budget ?? null,
@@ -744,6 +746,7 @@ export async function convertLeadToOpportunity(leadId: string) {
       probability: lead.probability ?? 20,
       expected_closing_date: lead.expected_closing_date,
       product_id: lead.product_id,
+      custom_product_name: lead.custom_product_name ?? null,
       salesperson_id: lead.assigned_to ?? userId,
       stage_id: lead.stage_id,
       competitor: null,
@@ -773,6 +776,7 @@ export async function convertLeadToOpportunity(leadId: string) {
       probability: lead.probability ?? 20,
       expected_closing_date: lead.expected_closing_date,
       product_id: lead.product_id,
+      custom_product_name: lead.custom_product_name,
       salesperson_id: lead.assigned_to,
       stage_id: lead.stage_id,
       notes: `Created from ${lead.lead_code}`,

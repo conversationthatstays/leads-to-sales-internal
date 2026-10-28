@@ -2,8 +2,25 @@
 
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { formatInrCompact } from "@/lib/format";
+import { TrendingUp } from "lucide-react";
 
 export function RevenueChart({ data }: { data: { month: string; revenue: number }[] }) {
+  const hasRevenue = data.some((d) => d.revenue > 0);
+
+  if (!hasRevenue) {
+    return (
+      <div className="flex h-[220px] flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center">
+        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary/80 text-muted-foreground mb-2">
+          <TrendingUp className="h-5 w-5" />
+        </div>
+        <p className="text-sm font-medium text-foreground">No sales data available yet</p>
+        <p className="text-xs text-muted-foreground mt-1 max-w-xs">
+          Create your first lead to start tracking performance.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <ResponsiveContainer width="100%" height={220}>
       <AreaChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>

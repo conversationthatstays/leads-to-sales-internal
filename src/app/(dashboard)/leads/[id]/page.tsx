@@ -81,7 +81,14 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                   <InfoField label="Lead score" value={`${lead.lead_score} / 100`} />
                   <InfoField label="Expected closing" value={formatDate(lead.expected_closing_date)} />
                   <InfoField label="Source" value={lead.source?.name ?? "—"} />
-                  <InfoField label="Product / Service" value={lead.product?.name ?? "—"} />
+                  <InfoField
+                    label="Product / Service"
+                    value={
+                      lead.custom_product_name
+                        ? `${lead.custom_product_name} (Custom)`
+                        : lead.product?.name ?? "—"
+                    }
+                  />
                   <InfoField label="Next follow-up" value={formatDateTime(lead.next_follow_up_at)} />
                 </CardContent>
               </Card>
