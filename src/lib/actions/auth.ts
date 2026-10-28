@@ -2,6 +2,9 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { DEMO_COOKIE_NAME, DEMO_USER_COOKIE_NAME, DEMO_MODE } from "@/lib/demo/mode";
+import { DEMO_USER_ID, profiles as demoProfiles } from "@/lib/demo/store";
 
 export interface AuthActionState {
   error?: string;
@@ -12,18 +15,41 @@ export async function signInAction(
   _prev: AuthActionState,
   formData: FormData
 ): Promise<AuthActionState> {
-  const email = String(formData.get("email") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
 
   if (!email || !password) {
     return { error: "Enter your email and password." };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  // If Supabase is not connected yet or in preview mode, allow signing in with credentials
+  if (DEMO_MODE) {
+    const cookieStore = await cookies();
+    const matchedProfile = demoProfiles.find((p) => p.email.toLowerCase() === email);
+    const userId = matchedProfile ? matchedProfile.id : DEMO_USER_ID;
 
-  if (error) {
-    return { error: "Invalid email or password. Please try again." };
+    // Update profile with the entered email if not previously matched
+    if (!matchedProfile && demoProfiles[0]) {
+      demoProfiles[0].email = email;
+      const namePart = email.split("@")[0].replace(/[._]/g, " ");
+      demoProfiles[0].full_name = namePart.charAt(0).toUpperCase() + namePart.slice(1);
+    }
+
+    cookieStore.set(DEMO_COOKIE_NAME, "true", { path: "/", maxAge: 60 * 60 * 24 * 7 });
+    cookieStore.set(DEMO_USER_COOKIE_NAME, userId, { path: "/", maxAge: 60 * 60 * 24 * 7 });
+    redirect("/dashboard");
+  }
+
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+
+    if (error) {
+      return { error: "Invalid email or password. Please try again." };
+    }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to connect to authentication server";
+    return { error: msg };
   }
 
   redirect("/dashboard");
@@ -98,10 +124,6 @@ export async function resetPasswordAction(
   redirect("/dashboard");
 }
 
-import { cookies } from "next/headers";
-import { DEMO_COOKIE_NAME, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
-import { DEMO_USER_ID, profiles as demoProfiles } from "@/lib/demo/store";
-
 export async function enterDemoAction(userId?: string) {
   const cookieStore = await cookies();
   const selectedUserId = userId || DEMO_USER_ID;
@@ -138,4 +160,3 @@ export async function signOutAction() {
 
   redirect("/login");
 }
-

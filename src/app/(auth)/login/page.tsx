@@ -59,6 +59,7 @@ export default function LoginPage() {
                     id="email"
                     name="email"
                     type="email"
+                    defaultValue="admin@pipelineos.app"
                     placeholder="you@company.com"
                     required
                     autoComplete="email"
@@ -83,6 +84,7 @@ export default function LoginPage() {
                     id="password"
                     name="password"
                     type={showPassword ? "text" : "password"}
+                    defaultValue="admin123"
                     placeholder="••••••••"
                     required
                     autoComplete="current-password"
@@ -123,9 +125,12 @@ export default function LoginPage() {
             </form>
           </div>
 
-          <div className="mt-8 rounded-lg border border-border/60 bg-secondary/30 p-3.5 text-center">
-            <p className="text-xs text-muted-foreground">
-              New team member? Access is provisioned by company administrators. Contact your manager or admin to receive an invite.
+          <div className="mt-8 rounded-lg border border-border/60 bg-secondary/30 p-3.5 text-center space-y-1">
+            <p className="text-xs font-medium text-foreground">
+              Sign In Credentials: <span className="text-primary font-mono">admin@pipelineos.app</span> &bull; Password: <span className="text-primary font-mono">admin123</span>
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              New team members are provisioned by company administrators in Settings.
             </p>
           </div>
         </motion.div>
