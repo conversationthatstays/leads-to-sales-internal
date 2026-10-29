@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { DEMO_MODE, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
+import { isDemoSession, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 import { cookies } from "next/headers";
 import type { Opportunity } from "@/types/database";
@@ -22,7 +22,7 @@ export interface CreateOpportunityInput {
 }
 
 export async function createOpportunity(input: CreateOpportunityInput) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const cookieStore = await cookies();
     const userId = cookieStore.get(DEMO_USER_COOKIE_NAME)?.value || demo.DEMO_USER_ID;
     const opp: Opportunity = {
@@ -77,7 +77,7 @@ export async function createOpportunity(input: CreateOpportunityInput) {
 }
 
 export async function updateOpportunityStage(id: string, stageId: string) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const opp = demo.opportunities.find((o) => o.id === id);
     if (opp) {
       opp.stage_id = stageId;

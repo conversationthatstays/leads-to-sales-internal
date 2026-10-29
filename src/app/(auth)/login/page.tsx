@@ -31,17 +31,26 @@ function LoginFormContent() {
           transition={{ duration: 0.4 }}
           className="w-full max-w-md mx-auto"
         >
-          <div className="flex items-center gap-2 mb-5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-              <TrendingUp className="h-5 w-5" />
+          <div className="flex items-center justify-between gap-2 mb-5">
+            <div className="flex items-center gap-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+                <TrendingUp className="h-5 w-5" />
+              </div>
+              <span className="font-semibold text-lg tracking-tight">Pipeline OS</span>
             </div>
-            <span className="font-semibold text-lg tracking-tight">Pipeline OS</span>
+            <Link
+              href="/dashboard"
+              className="text-xs text-primary font-medium hover:underline flex items-center gap-1 bg-primary/10 px-2.5 py-1 rounded-md"
+            >
+              Go to Dashboard &rarr;
+            </Link>
           </div>
 
           <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            Sign in with your work email to access your sales workspace.
+            Sign in with your work email or click 1-click access to explore.
           </p>
+
 
           <div className="mt-6">
             {signInState?.error && (

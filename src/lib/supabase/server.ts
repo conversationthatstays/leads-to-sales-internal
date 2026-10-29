@@ -33,3 +33,21 @@ export async function createClient() {
     }
   );
 }
+
+export function createAdminClient() {
+  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || "https://qvgfwggqxkpbwtyvaupa.supabase.co").trim();
+  const serviceRoleKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.Service_role ||
+    process.env.SUPABASE_SERVICE_ROLE ||
+    ""
+  ).trim();
+
+  if (!serviceRoleKey) return null;
+
+  const { createClient: createSupabaseClient } = require("@supabase/supabase-js");
+  return createSupabaseClient(url, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+

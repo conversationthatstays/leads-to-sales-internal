@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { DEMO_MODE, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
+import { isDemoSession, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 import { cookies } from "next/headers";
 import type { Customer } from "@/types/database";
@@ -20,7 +20,7 @@ export interface CreateCustomerInput {
 }
 
 export async function createCustomer(input: CreateCustomerInput) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const cookieStore = await cookies();
     const userId = cookieStore.get(DEMO_USER_COOKIE_NAME)?.value || demo.DEMO_USER_ID;
     const newCustomer: Customer = {
@@ -78,7 +78,7 @@ export async function createCustomer(input: CreateCustomerInput) {
 }
 
 export async function updateCustomer(id: string, patch: Record<string, unknown>) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const cust = demo.customers.find((c) => c.id === id);
     if (cust) {
       Object.assign(cust, patch, { updated_at: demo.now() });

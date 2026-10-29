@@ -3,12 +3,12 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { Lead, LeadPriority } from "@/types/database";
-import { DEMO_MODE, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
+import { isDemoSession, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 import { cookies } from "next/headers";
 
 async function getUserId() {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const cookieStore = await cookies();
     return cookieStore.get(DEMO_USER_COOKIE_NAME)?.value || demo.DEMO_USER_ID;
   }
@@ -27,7 +27,7 @@ async function logAudit(
   oldValue: unknown,
   newValue: unknown
 ) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     demo.addAuditLog({
       actor_id: actorId ?? demo.DEMO_USER_ID,
       action,
@@ -56,7 +56,7 @@ async function addActivity(
   createdBy: string | null,
   details?: Record<string, unknown>
 ) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     demo.addLeadActivity({
       lead_id: leadId,
       type: type as any,
@@ -77,7 +77,7 @@ async function addActivity(
 }
 
 async function notify(recipientId: string, type: string, title: string, body: string, link: string) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     demo.notifications.unshift({
       id: demo.newId(),
       recipient_id: recipientId,
@@ -100,7 +100,7 @@ export interface DuplicateCheckResult {
 }
 
 export async function checkDuplicateLead(phone: string, email: string, company: string): Promise<DuplicateCheckResult> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const matches = demo.leads.filter((l) => {
       if (phone && l.phone === phone) return true;
       if (email && l.email?.toLowerCase() === email.toLowerCase()) return true;
@@ -160,7 +160,7 @@ export async function createLead(input: CreateLeadInput) {
   const userId = await getUserId();
   const score = computeLeadScore(input);
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const newLead: Lead = {
       id: demo.newId(),
       lead_code: `LEAD-${String(demo.leads.length + 1).padStart(6, "0")}`,
@@ -256,7 +256,7 @@ function computeLeadScore(input: Partial<CreateLeadInput>): number {
 export async function updateLead(id: string, patch: Record<string, unknown>) {
   const userId = await getUserId();
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const lead = demo.leads.find((l) => l.id === id);
     if (!lead) return { error: "Lead not found" };
     const before = { ...lead };
@@ -292,7 +292,7 @@ export async function updateLead(id: string, patch: Record<string, unknown>) {
 export async function reassignLead(id: string, newAssignee: string, reason?: string) {
   const userId = await getUserId();
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const lead = demo.leads.find((l) => l.id === id);
     if (!lead) return { error: "Lead not found" };
     const prevAssignee = lead.assigned_to;
@@ -333,7 +333,7 @@ export async function reassignLead(id: string, newAssignee: string, reason?: str
 export async function changeLeadStage(id: string, stageId: string, stageLabel: string) {
   const userId = await getUserId();
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const lead = demo.leads.find((l) => l.id === id);
     if (!lead) return { error: "Lead not found" };
     lead.stage_id = stageId;
@@ -371,7 +371,7 @@ export interface MarkWonInput {
 export async function markLeadWon(id: string, input: MarkWonInput, wonStageId: string) {
   const userId = await getUserId();
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const lead = demo.leads.find((l) => l.id === id);
     if (!lead) return { error: "Lead not found" };
     lead.stage_id = wonStageId;
@@ -516,7 +516,7 @@ export interface MarkLostInput {
 export async function markLeadLost(id: string, input: MarkLostInput, lostStageId: string) {
   const userId = await getUserId();
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const lead = demo.leads.find((l) => l.id === id);
     if (!lead) return { error: "Lead not found" };
     lead.stage_id = lostStageId;
@@ -568,7 +568,7 @@ export async function markLeadLost(id: string, input: MarkLostInput, lostStageId
 export async function addLeadNote(leadId: string, body: string) {
   const userId = await getUserId();
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     demo.leadNotes.unshift({
       id: demo.newId(),
       lead_id: leadId,
@@ -599,7 +599,7 @@ export async function scheduleFollowUp(input: {
 }) {
   const userId = await getUserId();
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     demo.followUps.unshift({
       id: demo.newId(),
       lead_id: input.lead_id ?? null,
@@ -660,7 +660,7 @@ export async function scheduleFollowUp(input: {
 export async function completeFollowUp(id: string, result: string, notes: string, nextFollowUpDate?: string) {
   const userId = await getUserId();
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const fu = demo.followUps.find((f) => f.id === id);
     if (!fu) return { error: "Follow-up not found" };
     fu.status = "completed";
@@ -741,7 +741,7 @@ export async function completeFollowUp(id: string, result: string, notes: string
 export async function convertLeadToOpportunity(leadId: string) {
   const userId = await getUserId();
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const lead = demo.leads.find((l) => l.id === leadId);
     if (!lead) return { error: "Lead not found" };
 
@@ -803,7 +803,7 @@ export async function convertLeadToOpportunity(leadId: string) {
 export async function archiveLead(id: string) {
   const userId = await getUserId();
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const lead = demo.leads.find((l) => l.id === id);
     if (lead) {
       lead.is_archived = true;

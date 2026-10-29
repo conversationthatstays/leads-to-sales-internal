@@ -1,14 +1,14 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { DEMO_MODE, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
+import { isDemoSession, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 import { cookies } from "next/headers";
 import type { AppRole, Profile } from "@/types/database";
 
 export async function updateProfile(patch: { full_name?: string; phone?: string }) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const cookieStore = await cookies();
     const userId = cookieStore.get(DEMO_USER_COOKIE_NAME)?.value || demo.DEMO_USER_ID;
     const profile = demo.profiles.find((p) => p.id === userId);
@@ -31,7 +31,7 @@ export async function updateProfile(patch: { full_name?: string; phone?: string 
 }
 
 export async function updateUserRole(userId: string, role: string) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const profile = demo.profiles.find((p) => p.id === userId);
     if (profile) {
       profile.role = role as AppRole;
@@ -49,7 +49,7 @@ export async function updateUserRole(userId: string, role: string) {
 }
 
 export async function updateUserManager(userId: string, managerId: string | null) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const profile = demo.profiles.find((p) => p.id === userId);
     if (profile) {
       profile.manager_id = managerId;
@@ -67,7 +67,7 @@ export async function updateUserManager(userId: string, managerId: string | null
 }
 
 export async function toggleUserActive(userId: string, isActive: boolean) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const profile = demo.profiles.find((p) => p.id === userId);
     if (profile) {
       profile.is_active = isActive;
@@ -97,7 +97,8 @@ export async function inviteUserAction(input: {
     return { error: "Name and email are required" };
   }
 
-  if (DEMO_MODE) {
+  // 1. Interactive Demo Session Check
+  if (await isDemoSession()) {
     const existing = demo.profiles.find((p) => p.email.toLowerCase() === email);
     if (existing) {
       return { error: "A user with this email already exists" };
@@ -119,43 +120,103 @@ export async function inviteUserAction(input: {
     return { success: true, profile: newProfile };
   }
 
-  const supabase = await createClient();
+  // 2. Production Supabase Mode
+  try {
+    const admin = createAdminClient();
+    if (admin) {
+      const { data: existingProfile } = await admin
+        .from("profiles")
+        .select("id")
+        .eq("email", email)
+        .maybeSingle();
 
-  // In production Supabase, check if profile exists
-  const { data: existing } = await supabase
-    .from("profiles")
-    .select("id")
-    .eq("email", email)
-    .maybeSingle();
+      if (existingProfile) {
+        return { error: "A user with this email already exists" };
+      }
 
-  if (existing) {
-    return { error: "A user with this email already exists" };
+      // Create user via Admin API to generate valid auth.users entry
+      const { data: authUser, error: authError } = await admin.auth.admin.createUser({
+        email,
+        email_confirm: true,
+        user_metadata: {
+          full_name: fullName,
+          role: input.role,
+        },
+      });
+
+      if (authError) {
+        // Fallback: check if user already existed in auth.users
+        const { data: listData } = await admin.auth.admin.listUsers();
+        const matched = listData?.users?.find((u: { email?: string; id: string }) => u.email?.toLowerCase() === email);
+        if (matched) {
+          await admin.from("profiles").upsert({
+            id: matched.id,
+            full_name: fullName,
+            email,
+            role: input.role,
+            manager_id: input.manager_id ?? null,
+            is_active: true,
+          });
+          revalidatePath("/settings");
+          return { success: true };
+        }
+        return { error: authError.message };
+      }
+
+      if (authUser?.user) {
+        await admin.from("profiles").upsert({
+          id: authUser.user.id,
+          full_name: fullName,
+          email,
+          role: input.role,
+          manager_id: input.manager_id ?? null,
+          is_active: true,
+        });
+      }
+
+      revalidatePath("/settings");
+      return { success: true };
+    }
+
+    // Standard client attempt
+    const supabase = await createClient();
+    const { data: existing } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("email", email)
+      .maybeSingle();
+
+    if (existing) {
+      return { error: "A user with this email already exists" };
+    }
+
+    const { error } = await supabase.from("profiles").insert({
+      full_name: fullName,
+      email,
+      role: input.role,
+      manager_id: input.manager_id ?? null,
+      is_active: true,
+    });
+
+    if (error) {
+      return { error: error.message };
+    }
+
+    revalidatePath("/settings");
+    return { success: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to invite user";
+    return { error: msg };
   }
-
-  // Attempt invite through auth admin API if service role is available,
-  // otherwise insert profile placeholder for invited user
-  const { error } = await supabase.from("profiles").insert({
-    full_name: fullName,
-    email,
-    role: input.role,
-    manager_id: input.manager_id ?? null,
-    is_active: true,
-  });
-
-  if (error) {
-    return { error: error.message };
-  }
-
-  revalidatePath("/settings");
-  return { success: true };
 }
+
 
 export async function reassignUserLeads(fromUserId: string, toUserId: string) {
   if (fromUserId === toUserId) {
     return { error: "Source and destination users must be different" };
   }
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     let count = 0;
     for (const lead of demo.leads) {
       if (lead.assigned_to === fromUserId) {
@@ -185,7 +246,7 @@ export async function reassignUserLeads(fromUserId: string, toUserId: string) {
 }
 
 export async function createLeadSource(name: string) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     demo.leadSources.push({
       id: demo.newId(),
       name,
@@ -211,7 +272,7 @@ export async function createProduct(input: {
   tax_rate: number;
   sku?: string;
 }) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     demo.products.push({
       id: demo.newId(),
       name: input.name,
@@ -234,3 +295,4 @@ export async function createProduct(input: {
   revalidatePath("/settings");
   return { success: true };
 }
+

@@ -20,12 +20,6 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(url);
     }
 
-    // Visiting login or signup while already authenticated -> go to dashboard
-    if ((path === "/login" || path === "/signup") && isAuthenticated) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/dashboard";
-      return NextResponse.redirect(url);
-    }
 
     // Unauthenticated user trying to access protected route -> redirect to /login
     if (!isAuthenticated && !isPublic) {
@@ -89,13 +83,6 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.searchParams.set("redirect", path);
-    return NextResponse.redirect(url);
-  }
-
-  // Authenticated user attempting to access login or signup
-  if (user && (path === "/login" || path === "/signup")) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
     return NextResponse.redirect(url);
   }
 

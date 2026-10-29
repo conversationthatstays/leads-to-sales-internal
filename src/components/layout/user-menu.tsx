@@ -39,16 +39,18 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
         <DropdownMenuItem render={<Link href="/settings" />}>
           <Settings className="h-4 w-4" /> Settings
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          onClick={async () => {
-            await signOutAction();
-          }}
-          className="cursor-pointer"
-        >
-          <LogOut className="h-4 w-4" /> Sign out
+        <DropdownMenuItem render={<Link href="/login" />}>
+          <LogOut className="h-4 w-4" /> Switch account / Login
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <form action={signOutAction} className="w-full">
+          <button
+            type="submit"
+            className="w-full flex items-center gap-2 px-2 py-1.5 text-sm text-destructive hover:bg-destructive/10 rounded-sm cursor-pointer transition-colors"
+          >
+            <LogOut className="h-4 w-4" /> Sign out
+          </button>
+        </form>
       </DropdownMenuContent>
     </DropdownMenu>
   );

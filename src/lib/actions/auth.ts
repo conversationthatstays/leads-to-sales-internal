@@ -3,7 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { DEMO_COOKIE_NAME, DEMO_USER_COOKIE_NAME, DEMO_MODE } from "@/lib/demo/mode";
+import { DEMO_COOKIE_NAME, DEMO_USER_COOKIE_NAME, DEMO_MODE, isDemoSession } from "@/lib/demo/mode";
 import { DEMO_USER_ID, profiles as demoProfiles } from "@/lib/demo/store";
 
 export interface AuthActionState {
@@ -30,8 +30,8 @@ export async function signInAction(
     return { error: "Password must be at least 4 characters." };
   }
 
-  // If Supabase is not connected yet or in preview mode, allow signing in with credentials
-  if (DEMO_MODE) {
+  // If in demo session or DEMO_MODE, authenticate in-memory
+  if (await isDemoSession()) {
     const cookieStore = await cookies();
     
     // Look up existing profile by email or alias
@@ -97,7 +97,7 @@ export async function signUpAction(
   }
 
   // If in preview/demo mode, register user and establish session
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const cookieStore = await cookies();
     const existing = demoProfiles.find((p) => p.email.toLowerCase() === email);
     if (existing) {

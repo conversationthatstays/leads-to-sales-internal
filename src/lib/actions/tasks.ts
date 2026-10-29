@@ -3,7 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { LeadPriority, TaskItem } from "@/types/database";
-import { DEMO_MODE, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
+import { isDemoSession, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 import { cookies } from "next/headers";
 
@@ -18,7 +18,7 @@ export interface CreateTaskInput {
 }
 
 export async function createTask(input: CreateTaskInput) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const cookieStore = await cookies();
     const userId = cookieStore.get(DEMO_USER_COOKIE_NAME)?.value || demo.DEMO_USER_ID;
     const task: TaskItem = {
@@ -84,7 +84,7 @@ export async function createTask(input: CreateTaskInput) {
 }
 
 export async function updateTaskStatus(id: string, status: string) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const task = demo.tasks.find((t) => t.id === id);
     if (task) {
       task.status = status as any;

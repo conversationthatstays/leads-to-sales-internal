@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { DEMO_MODE } from "@/lib/demo/mode";
+import { isDemoSession } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 
 export interface SearchResult {
@@ -16,7 +16,7 @@ export async function globalSearch(query: string): Promise<SearchResult[]> {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return [];
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const results: SearchResult[] = [];
     for (const l of demo.leads.filter((x) => !x.is_archived)) {
       if ([l.customer_name, l.company_name, l.phone, l.email, l.lead_code].some((v) => v?.toLowerCase().includes(q))) {

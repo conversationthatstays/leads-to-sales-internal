@@ -12,10 +12,17 @@ const DEMO_ROLES = [
   { id: "00000000-0000-0000-0000-000000000003", label: "Executive", name: "Rahul (Executive)", icon: UserCheck },
 ];
 
-export function DemoModeBanner({ currentUserId }: { currentUserId?: string }) {
+export function DemoModeBanner({
+  currentUserId,
+  isDemo = true,
+}: {
+  currentUserId?: string;
+  isDemo?: boolean;
+}) {
   const [isPending, startTransition] = useTransition();
 
-  if (!DEMO_MODE) return null;
+  if (!isDemo && !DEMO_MODE) return null;
+
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-primary/10 via-primary/5 to-primary/10 px-4 py-2 text-xs border-b border-primary/20">
