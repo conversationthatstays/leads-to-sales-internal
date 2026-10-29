@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { DEMO_MODE } from "@/lib/demo/mode";
+import { isDemoSession } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 import type { Profile } from "@/types/database";
 
@@ -24,7 +24,7 @@ export interface FunnelStageData {
 }
 
 export async function getDashboardKpis(profile?: Profile | null): Promise<DashboardKpis> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     let leads = demo.allLeadsHydrated();
     let sales = demo.sales;
     let opportunities = demo.opportunities;
@@ -136,7 +136,7 @@ export async function getDashboardKpis(profile?: Profile | null): Promise<Dashbo
 const FUNNEL_KEYS = ["new", "contacted", "qualified", "meeting", "proposal", "negotiation", "won"];
 
 export async function getFunnelData(profile?: Profile | null): Promise<FunnelStageData[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const stages = demo.pipelineStages.filter((s) => FUNNEL_KEYS.includes(s.key)).sort((a, b) => a.position - b.position);
     let leads = demo.allLeadsHydrated();
     if (profile?.role === "sales_executive") {
@@ -189,7 +189,7 @@ export async function getRevenueTrend(profile?: Profile | null): Promise<{ month
     buckets.set(d.toLocaleDateString("en-IN", { month: "short" }), 0);
   }
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     let salesList = demo.sales;
     if (profile?.role === "sales_executive") {
       salesList = salesList.filter((s) => s.salesperson_id === profile.id);
@@ -238,7 +238,7 @@ export interface RecentActivityItem {
 }
 
 export async function getRecentActivity(limit = 8, profile?: Profile | null): Promise<RecentActivityItem[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     let activities = demo.leadActivities;
     if (profile?.role === "sales_executive") {
       const myLeadIds = new Set(demo.leads.filter((l) => l.assigned_to === profile.id || l.created_by === profile.id).map((l) => l.id));

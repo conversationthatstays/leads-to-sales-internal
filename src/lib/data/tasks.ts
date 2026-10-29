@@ -1,12 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
 import type { TaskItem } from "@/types/database";
-import { DEMO_MODE } from "@/lib/demo/mode";
+import { isDemoSession } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 
 export async function getTasks(userId: string, isManager: boolean): Promise<TaskItem[]> {
   const now = new Date();
 
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     let list = demo.tasks.map((t) => ({
       ...t,
       assignee: demo.profiles.find((p) => p.id === t.assigned_to) ?? null,

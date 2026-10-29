@@ -42,7 +42,10 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          render={<form action={signOutAction}><button type="submit" className="flex w-full items-center gap-1.5" /></form>}
+          onClick={async () => {
+            await signOutAction();
+          }}
+          className="cursor-pointer"
         >
           <LogOut className="h-4 w-4" /> Sign out
         </DropdownMenuItem>

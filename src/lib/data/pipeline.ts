@@ -1,10 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import type { Lead, PipelineStage } from "@/types/database";
-import { DEMO_MODE } from "@/lib/demo/mode";
+import { isDemoSession } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 
 export async function getPipelineBoard(): Promise<{ stages: PipelineStage[]; leadsByStage: Record<string, Lead[]> }> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const stages = [...demo.pipelineStages].sort((a, b) => a.position - b.position);
     const leads = demo.allLeadsHydrated();
     const leadsByStage: Record<string, Lead[]> = {};
@@ -16,7 +16,7 @@ export async function getPipelineBoard(): Promise<{ stages: PipelineStage[]; lea
   try {
     const supabase = await createClient();
 
-    const [{ data: stages }, { data: leads }] = await Promise.all([
+    const [{ data: dbStages }, { data: leads }] = await Promise.all([
       supabase.from("pipeline_stages").select("*").eq("is_active", true).order("position"),
       supabase
         .from("leads")
@@ -29,15 +29,22 @@ export async function getPipelineBoard(): Promise<{ stages: PipelineStage[]; lea
         .order("created_at", { ascending: false }),
     ]);
 
+    const stages = (dbStages && dbStages.length > 0)
+      ? (dbStages as PipelineStage[])
+      : ([...demo.pipelineStages].sort((a, b) => a.position - b.position) as PipelineStage[]);
+
     const leadsByStage: Record<string, Lead[]> = {};
-    for (const s of stages ?? []) leadsByStage[s.id] = [];
+    for (const s of stages) leadsByStage[s.id] = [];
     for (const l of (leads as unknown as Lead[]) ?? []) {
       if (l.stage_id && leadsByStage[l.stage_id]) leadsByStage[l.stage_id].push(l);
     }
 
-    return { stages: (stages as PipelineStage[]) ?? [], leadsByStage };
+    return { stages, leadsByStage };
   } catch (err) {
     console.error("Error in getPipelineBoard:", err);
-    return { stages: [], leadsByStage: {} };
+    const stages = [...demo.pipelineStages].sort((a, b) => a.position - b.position) as PipelineStage[];
+    const leadsByStage: Record<string, Lead[]> = {};
+    for (const s of stages) leadsByStage[s.id] = [];
+    return { stages, leadsByStage };
   }
 }

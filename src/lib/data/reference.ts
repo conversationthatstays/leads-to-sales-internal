@@ -1,58 +1,62 @@
 import { createClient } from "@/lib/supabase/server";
 import type { LeadSource, PipelineStage, Product, Profile } from "@/types/database";
-import { DEMO_MODE } from "@/lib/demo/mode";
+import { isDemoSession } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 
 export async function getPipelineStages(): Promise<PipelineStage[]> {
-  if (DEMO_MODE) return [...demo.pipelineStages].sort((a, b) => a.position - b.position);
+  if (await isDemoSession()) return [...demo.pipelineStages].sort((a, b) => a.position - b.position);
   try {
     const supabase = await createClient();
     const { data } = await supabase.from("pipeline_stages").select("*").eq("is_active", true).order("position");
-    return (data as PipelineStage[]) ?? [];
+    if (data && data.length > 0) return data as PipelineStage[];
+    return [...demo.pipelineStages].sort((a, b) => a.position - b.position);
   } catch (err) {
     console.error("Error in getPipelineStages:", err);
-    return [];
+    return [...demo.pipelineStages].sort((a, b) => a.position - b.position);
   }
 }
 
 export async function getLeadSources(): Promise<LeadSource[]> {
-  if (DEMO_MODE) return demo.leadSources;
+  if (await isDemoSession()) return demo.leadSources;
   try {
     const supabase = await createClient();
     const { data } = await supabase.from("lead_sources").select("*").eq("is_active", true).order("name");
-    return (data as LeadSource[]) ?? [];
+    if (data && data.length > 0) return data as LeadSource[];
+    return demo.leadSources;
   } catch (err) {
     console.error("Error in getLeadSources:", err);
-    return [];
+    return demo.leadSources;
   }
 }
 
 export async function getProducts(): Promise<Product[]> {
-  if (DEMO_MODE) return demo.products;
+  if (await isDemoSession()) return demo.products;
   try {
     const supabase = await createClient();
     const { data } = await supabase.from("products").select("*").eq("is_active", true).order("name");
-    return (data as Product[]) ?? [];
+    if (data && data.length > 0) return data as Product[];
+    return demo.products;
   } catch (err) {
     console.error("Error in getProducts:", err);
-    return [];
+    return demo.products;
   }
 }
 
 export async function getProfiles(): Promise<Profile[]> {
-  if (DEMO_MODE) return demo.profiles;
+  if (await isDemoSession()) return demo.profiles;
   try {
     const supabase = await createClient();
     const { data } = await supabase.from("profiles").select("*").eq("is_active", true).order("full_name");
-    return (data as Profile[]) ?? [];
+    if (data && data.length > 0) return data as Profile[];
+    return demo.profiles;
   } catch (err) {
     console.error("Error in getProfiles:", err);
-    return [];
+    return demo.profiles;
   }
 }
 
 export async function getRecentNotifications(userId: string, limit = 20) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     return demo.notifications
       .filter((n) => n.recipient_id === userId)
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
@@ -74,7 +78,7 @@ export async function getRecentNotifications(userId: string, limit = 20) {
 }
 
 export async function getUnreadNotificationCount(userId: string): Promise<number> {
-  if (DEMO_MODE) return demo.notifications.filter((n) => n.recipient_id === userId && !n.is_read).length;
+  if (await isDemoSession()) return demo.notifications.filter((n) => n.recipient_id === userId && !n.is_read).length;
   try {
     const supabase = await createClient();
     const { count } = await supabase

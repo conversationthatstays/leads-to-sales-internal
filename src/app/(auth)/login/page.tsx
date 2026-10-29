@@ -4,12 +4,12 @@ import { useActionState, useState, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
-import { signInAction, type AuthActionState } from "@/lib/actions/auth";
+import { signInAction, enterDemoAction, type AuthActionState } from "@/lib/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthCardScene } from "@/components/auth/auth-card-scene";
-import { AlertCircle, CheckCircle2, TrendingUp, Eye, EyeOff, Lock, Mail, ArrowRight } from "lucide-react";
+import { AlertCircle, CheckCircle2, TrendingUp, Eye, EyeOff, Lock, Mail, ArrowRight, Sparkles } from "lucide-react";
 
 const initialState: AuthActionState = {};
 
@@ -131,6 +131,26 @@ function LoginFormContent() {
               >
                 <Lock className="h-4 w-4" />
                 {signInPending ? "Signing in…" : "Sign In to Workspace"}
+              </Button>
+            </form>
+
+            <div className="relative my-4">
+              <div className="absolute inset-0 flex items-center">
+                <span className="w-full border-t border-border/60" />
+              </div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="bg-background px-2 text-muted-foreground">Or</span>
+              </div>
+            </div>
+
+            <form action={enterDemoAction}>
+              <Button
+                type="submit"
+                variant="outline"
+                className="w-full gap-2 h-10 border-primary/40 text-primary hover:bg-primary/5 font-medium transition-colors"
+              >
+                <Sparkles className="h-4 w-4 text-primary" />
+                Explore with Demo Admin (1-Click Access)
               </Button>
             </form>
           </div>

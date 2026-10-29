@@ -186,9 +186,9 @@ export async function resetPasswordAction(
   redirect("/dashboard");
 }
 
-export async function enterDemoAction(userId?: string) {
+export async function enterDemoAction(_formData?: FormData | string) {
   const cookieStore = await cookies();
-  const selectedUserId = userId || DEMO_USER_ID;
+  const selectedUserId = typeof _formData === "string" ? _formData : DEMO_USER_ID;
   cookieStore.set(DEMO_COOKIE_NAME, "true", { path: "/", maxAge: 60 * 60 * 24 * 7 });
   cookieStore.set(DEMO_USER_COOKIE_NAME, selectedUserId, { path: "/", maxAge: 60 * 60 * 24 * 7 });
   redirect("/dashboard");

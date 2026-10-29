@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import type { Customer, Lead, Quotation, SaleRecord } from "@/types/database";
-import { DEMO_MODE } from "@/lib/demo/mode";
+import { isDemoSession } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 
 function hydrateCustomer(c: Customer): Customer {
@@ -11,7 +11,7 @@ function hydrateCustomer(c: Customer): Customer {
 }
 
 export async function getCustomers(search?: string): Promise<Customer[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     let list = demo.customers.map(hydrateCustomer);
     if (search) {
       const q = search.toLowerCase();
@@ -38,7 +38,7 @@ export async function getCustomers(search?: string): Promise<Customer[]> {
 }
 
 export async function getCustomerById(id: string): Promise<Customer | null> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const found = demo.customers.find((c) => c.id === id);
     return found ? hydrateCustomer(found) : null;
   }
@@ -50,6 +50,7 @@ export async function getCustomerById(id: string): Promise<Customer | null> {
       .select("*, account_owner:profiles!customers_account_owner_id_fkey(id, full_name)")
       .eq("id", id)
       .maybeSingle();
+
     return data as unknown as Customer | null;
   } catch (err) {
     console.error("Error in getCustomerById:", err);
@@ -58,7 +59,7 @@ export async function getCustomerById(id: string): Promise<Customer | null> {
 }
 
 export async function getCustomerLeads(customerId: string): Promise<Lead[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     return demo.leads
       .filter((l) => l.customer_id === customerId)
       .map((l) => ({
@@ -79,7 +80,7 @@ export async function getCustomerLeads(customerId: string): Promise<Lead[]> {
 }
 
 export async function getCustomerQuotations(customerId: string): Promise<Quotation[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     return demo.quotations
       .filter((q) => q.customer_id === customerId)
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -96,7 +97,7 @@ export async function getCustomerQuotations(customerId: string): Promise<Quotati
 }
 
 export async function getCustomerSales(customerId: string): Promise<SaleRecord[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     return demo.sales
       .filter((s) => s.customer_id === customerId)
       .sort((a, b) => (b.closed_at ?? "").localeCompare(a.closed_at ?? ""));

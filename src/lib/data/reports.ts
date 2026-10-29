@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { DEMO_MODE } from "@/lib/demo/mode";
+import { isDemoSession } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 
 export interface LeadsBySource { name: string; count: number }
@@ -17,7 +17,7 @@ export interface SalespersonPerformance {
 }
 
 export async function getLeadsBySource(): Promise<LeadsBySource[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const leads = demo.leads.filter((l) => !l.is_archived);
     const sources = demo.leadSources;
     const counts = new Map<string, number>();
@@ -31,23 +31,28 @@ export async function getLeadsBySource(): Promise<LeadsBySource[]> {
       .sort((a, b) => b.count - a.count);
   }
 
-  const supabase = await createClient();
-  const { data: leads } = await supabase.from("leads").select("lead_source_id").eq("is_archived", false);
-  const { data: sources } = await supabase.from("lead_sources").select("id, name");
+  try {
+    const supabase = await createClient();
+    const { data: leads } = await supabase.from("leads").select("lead_source_id").eq("is_archived", false);
+    const { data: sources } = await supabase.from("lead_sources").select("id, name");
 
-  const counts = new Map<string, number>();
-  for (const l of leads ?? []) {
-    const key = l.lead_source_id ?? "unknown";
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    const counts = new Map<string, number>();
+    for (const l of leads ?? []) {
+      const key = l.lead_source_id ?? "unknown";
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return (sources ?? [])
+      .map((s) => ({ name: s.name, count: counts.get(s.id) ?? 0 }))
+      .filter((s) => s.count > 0)
+      .sort((a, b) => b.count - a.count);
+  } catch (err) {
+    console.error("Error in getLeadsBySource:", err);
+    return [];
   }
-  return (sources ?? [])
-    .map((s) => ({ name: s.name, count: counts.get(s.id) ?? 0 }))
-    .filter((s) => s.count > 0)
-    .sort((a, b) => b.count - a.count);
 }
 
 export async function getLeadsByStage(): Promise<LeadsByStage[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const leads = demo.leads.filter((l) => !l.is_archived);
     const stages = [...demo.pipelineStages].sort((a, b) => a.position - b.position);
     const counts = new Map<string, number>();
@@ -57,19 +62,24 @@ export async function getLeadsByStage(): Promise<LeadsByStage[]> {
     return stages.map((s) => ({ name: s.label, count: counts.get(s.id) ?? 0, color: s.color }));
   }
 
-  const supabase = await createClient();
-  const { data: leads } = await supabase.from("leads").select("stage_id").eq("is_archived", false);
-  const { data: stages } = await supabase.from("pipeline_stages").select("id, label, color, position").order("position");
+  try {
+    const supabase = await createClient();
+    const { data: leads } = await supabase.from("leads").select("stage_id").eq("is_archived", false);
+    const { data: stages } = await supabase.from("pipeline_stages").select("id, label, color, position").order("position");
 
-  const counts = new Map<string, number>();
-  for (const l of leads ?? []) {
-    if (l.stage_id) counts.set(l.stage_id, (counts.get(l.stage_id) ?? 0) + 1);
+    const counts = new Map<string, number>();
+    for (const l of leads ?? []) {
+      if (l.stage_id) counts.set(l.stage_id, (counts.get(l.stage_id) ?? 0) + 1);
+    }
+    return (stages ?? []).map((s) => ({ name: s.label, count: counts.get(s.id) ?? 0, color: s.color }));
+  } catch (err) {
+    console.error("Error in getLeadsByStage:", err);
+    return [];
   }
-  return (stages ?? []).map((s) => ({ name: s.label, count: counts.get(s.id) ?? 0, color: s.color }));
 }
 
 export async function getWonVsLost(): Promise<{ name: string; value: number }[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const won = demo.leads.filter((l) => l.status === "won").length;
     const lost = demo.leads.filter((l) => l.status === "lost").length;
     return [
@@ -95,7 +105,7 @@ export async function getWonVsLost(): Promise<{ name: string; value: number }[]>
 }
 
 export async function getLostReasons(): Promise<{ reason: string; count: number }[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const counts = new Map<string, number>();
     for (const l of demo.leads.filter((x) => x.status === "lost" && x.lost_reason)) {
       const r = l.lost_reason ?? "Other";
@@ -120,7 +130,7 @@ export async function getLostReasons(): Promise<{ reason: string; count: number 
 }
 
 export async function getSalesCycleAndDealSize(): Promise<{ avgDealSize: number; avgSalesCycleDays: number }> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const won = demo.leads.filter((l) => l.status === "won");
     if (won.length === 0) return { avgDealSize: 0, avgSalesCycleDays: 0 };
     const avgDealSize = won.reduce((sum, l) => sum + (l.actual_sales_value ?? l.estimated_deal_value ?? 0), 0) / won.length;
@@ -146,7 +156,7 @@ export async function getSalesCycleAndDealSize(): Promise<{ avgDealSize: number;
 }
 
 export async function getSalespersonPerformance(): Promise<SalespersonPerformance[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const executives = demo.profiles.filter((p) => p.role === "sales_executive" && p.is_active);
     const now = new Date().toISOString();
     return executives

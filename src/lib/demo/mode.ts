@@ -14,3 +14,14 @@ export const DEMO_MODE =
 export const DEMO_COOKIE_NAME = "pipeline_demo_mode";
 export const DEMO_USER_COOKIE_NAME = "pipeline_demo_user_id";
 
+export async function isDemoSession(): Promise<boolean> {
+  if (DEMO_MODE) return true;
+  try {
+    const { cookies } = await import("next/headers");
+    const cookieStore = await cookies();
+    return cookieStore.get(DEMO_COOKIE_NAME)?.value === "true";
+  } catch {
+    return false;
+  }
+}
+

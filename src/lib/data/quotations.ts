@@ -1,10 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import type { Quotation } from "@/types/database";
-import { DEMO_MODE } from "@/lib/demo/mode";
+import { isDemoSession } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 
 export async function getQuotations(): Promise<Quotation[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     return demo.allQuotationsHydrated();
   }
 
@@ -27,7 +27,7 @@ export async function getQuotations(): Promise<Quotation[]> {
 }
 
 export async function getQuotationById(id: string): Promise<Quotation | null> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     return demo.quotationByIdHydrated(id);
   }
 

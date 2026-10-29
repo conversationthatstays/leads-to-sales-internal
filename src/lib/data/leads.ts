@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import type { Lead, LeadActivity, LeadNote } from "@/types/database";
-import { DEMO_MODE } from "@/lib/demo/mode";
+import { isDemoSession } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 
 const LEAD_SELECT = `
@@ -23,7 +23,7 @@ export interface LeadFilters {
 }
 
 export async function getLeads(filters: LeadFilters = {}, page = 1, pageSize = 25) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     let leads = demo.allLeadsHydrated();
     if (filters.search) {
       const q = filters.search.toLowerCase();
@@ -75,7 +75,7 @@ export async function getLeads(filters: LeadFilters = {}, page = 1, pageSize = 2
 }
 
 export async function getLeadById(id: string): Promise<Lead | null> {
-  if (DEMO_MODE) return demo.leadByIdHydrated(id);
+  if (await isDemoSession()) return demo.leadByIdHydrated(id);
   try {
     const supabase = await createClient();
     const { data } = await supabase.from("leads").select(LEAD_SELECT).eq("id", id).maybeSingle();
@@ -87,7 +87,7 @@ export async function getLeadById(id: string): Promise<Lead | null> {
 }
 
 export async function getLeadActivities(leadId: string): Promise<LeadActivity[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     return demo.leadActivities
       .filter((a) => a.lead_id === leadId)
       .map((a) => ({ ...a, actor: demo.profiles.find((p) => p.id === a.created_by) ?? null }))
@@ -108,7 +108,7 @@ export async function getLeadActivities(leadId: string): Promise<LeadActivity[]>
 }
 
 export async function getLeadNotes(leadId: string): Promise<LeadNote[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     return demo.leadNotes
       .filter((n) => n.lead_id === leadId)
       .map((n) => ({ ...n, actor: demo.profiles.find((p) => p.id === n.created_by) ?? null }))

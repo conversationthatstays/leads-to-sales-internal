@@ -29,5 +29,21 @@ export async function getCurrentProfile(): Promise<{ userId: string; email: stri
 
   const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
 
-  return { userId: user.id, email: user.email ?? "", profile: profile as Profile | null };
+  let userProfile: Profile | null = (profile as Profile | null);
+  if (!userProfile) {
+    userProfile = {
+      id: user.id,
+      full_name: (user.user_metadata?.full_name as string) ?? user.email?.split("@")[0] ?? "User",
+      email: user.email ?? "",
+      phone: (user.user_metadata?.phone as string) ?? null,
+      avatar_url: null,
+      role: (user.user_metadata?.role as any) ?? "admin",
+      manager_id: null,
+      is_active: true,
+      created_at: user.created_at ?? new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+  }
+
+  return { userId: user.id, email: user.email ?? "", profile: userProfile };
 }

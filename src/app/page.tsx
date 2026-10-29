@@ -16,17 +16,17 @@ export default async function RootPage() {
     }
   }
 
+  let user = null;
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (user) {
-      redirect("/dashboard");
-    }
+    const auth = await supabase.auth.getUser();
+    user = auth.data.user;
   } catch {
     // Unconfigured Supabase fallback
+  }
+
+  if (user) {
+    redirect("/dashboard");
   }
 
   redirect("/login");

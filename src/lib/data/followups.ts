@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import type { FollowUp } from "@/types/database";
-import { DEMO_MODE } from "@/lib/demo/mode";
+import { isDemoSession } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 
 function hydrateFollowUp(f: FollowUp): FollowUp {
@@ -25,7 +25,7 @@ function mapDbFollowUp(f: any): FollowUp {
 }
 
 export async function getOverdueFollowUps(limit = 6): Promise<FollowUp[]> {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const now = new Date().toISOString();
     return demo.followUps
       .filter((f) => f.status === "scheduled" && f.scheduled_at < now)
@@ -52,7 +52,7 @@ export async function getOverdueFollowUps(limit = 6): Promise<FollowUp[]> {
 }
 
 export async function getFollowUpsByView(view: "today" | "upcoming" | "overdue" | "completed", userId?: string, isManager?: boolean) {
-  if (DEMO_MODE) {
+  if (await isDemoSession()) {
     const now = new Date();
     const startOfDay = new Date(now);
     startOfDay.setHours(0, 0, 0, 0);
