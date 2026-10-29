@@ -6,7 +6,6 @@ import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { MobileBottomNav } from "@/components/layout/mobile-nav";
 import { Topbar } from "@/components/layout/topbar";
 import { QuickAddDialog } from "@/components/layout/quick-add-dialog";
-import { DemoModeBanner } from "@/components/layout/demo-mode-banner";
 import { AmbientCanvas } from "@/components/3d/ambient-canvas";
 import type { AppNotification } from "@/types/database";
 
@@ -37,7 +36,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
           role={role}
           notifications={(recentNotifications as AppNotification[]) ?? []}
         />
-        <DemoModeBanner currentUserId={userId} />
         <main className="flex-1 overflow-y-auto scrollbar-thin pb-20 md:pb-0">{children}</main>
       </div>
       <MobileBottomNav />

@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { DEMO_MODE, DEMO_COOKIE_NAME, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
 
-const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/auth"];
+const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password", "/reset-password", "/auth"];
 
 export async function updateSession(request: NextRequest) {
   const isDemo = DEMO_MODE || request.cookies.get(DEMO_COOKIE_NAME)?.value === "true";
@@ -20,8 +20,8 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(url);
     }
 
-    // Visiting login while already authenticated -> go to dashboard
-    if (path === "/login" && isAuthenticated) {
+    // Visiting login or signup while already authenticated -> go to dashboard
+    if ((path === "/login" || path === "/signup") && isAuthenticated) {
       const url = request.nextUrl.clone();
       url.pathname = "/dashboard";
       return NextResponse.redirect(url);
@@ -84,8 +84,8 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // Authenticated user attempting to access login
-  if (user && path === "/login") {
+  // Authenticated user attempting to access login or signup
+  if (user && (path === "/login" || path === "/signup")) {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     return NextResponse.redirect(url);

@@ -9,55 +9,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthCardScene } from "@/components/auth/auth-card-scene";
-import { AlertCircle, CheckCircle2, TrendingUp, Eye, EyeOff, Lock, Mail, Shield, UserCheck, Briefcase } from "lucide-react";
+import { AlertCircle, CheckCircle2, TrendingUp, Eye, EyeOff, Lock, Mail, ArrowRight } from "lucide-react";
 
 const initialState: AuthActionState = {};
-
-const PROFILES = [
-  {
-    role: "Admin",
-    title: "System Admin",
-    email: "admin@pipelineos.app",
-    password: "admin123",
-    icon: Shield,
-    badge: "Full Control",
-    color: "bg-primary/10 text-primary border-primary/30",
-  },
-  {
-    role: "Sales Manager",
-    title: "Meera Kapoor",
-    email: "meera@pipelineos.app",
-    password: "manager123",
-    icon: Briefcase,
-    badge: "Team Lead",
-    color: "bg-blue-500/10 text-blue-500 border-blue-500/30",
-  },
-  {
-    role: "Sales Executive",
-    title: "Rahul Nair",
-    email: "rahul@pipelineos.app",
-    password: "exec123",
-    icon: UserCheck,
-    badge: "Field Sales",
-    color: "bg-emerald-500/10 text-emerald-500 border-emerald-500/30",
-  },
-];
 
 function LoginFormContent() {
   const searchParams = useSearchParams();
   const redirectUrl = searchParams.get("redirect") ?? "/dashboard";
 
-  const [selectedProfile, setSelectedProfile] = useState<string>("admin@pipelineos.app");
-  const [email, setEmail] = useState<string>("admin@pipelineos.app");
-  const [password, setPassword] = useState<string>("admin123");
+  const [email, setEmail] = useState<string>("");
+  const [password, setPassword] = useState<string>("");
   const [showPassword, setShowPassword] = useState(false);
   const [signInState, signInFormAction, signInPending] = useActionState(signInAction, initialState);
-
-  function handleSelectProfile(p: typeof PROFILES[number]) {
-    setSelectedProfile(p.email);
-    setEmail(p.email);
-    setPassword(p.password);
-  }
 
   return (
     <>
@@ -77,42 +40,10 @@ function LoginFormContent() {
 
           <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            Sign in with your profile credentials to access your sales workspace.
+            Sign in with your work email to access your sales workspace.
           </p>
 
-          {/* Quick Select Profile Pills */}
-          <div className="mt-5 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">Select Profile Role:</span>
-              <span className="text-[11px] text-muted-foreground">Click to prefill</span>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {PROFILES.map((p) => {
-                const Icon = p.icon;
-                const isSelected = selectedProfile === p.email;
-                return (
-                  <button
-                    key={p.email}
-                    type="button"
-                    onClick={() => handleSelectProfile(p)}
-                    className={`flex flex-col items-center justify-center p-2.5 rounded-lg border text-xs transition-all text-center ${
-                      isSelected
-                        ? "border-primary bg-primary/10 shadow-xs font-semibold text-foreground ring-1 ring-primary/30"
-                        : "border-border/60 bg-secondary/30 hover:bg-secondary/70 text-muted-foreground"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 mb-1 text-primary" />
-                    <span className="text-[11px] font-medium truncate w-full">{p.role}</span>
-                    <span className="text-[10px] text-muted-foreground font-mono truncate w-full mt-0.5">
-                      {p.title}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="mt-5">
+          <div className="mt-6">
             {signInState?.error && (
               <div className="mb-4 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-sm text-danger">
                 <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
@@ -130,17 +61,14 @@ function LoginFormContent() {
               <input type="hidden" name="redirect" value={redirectUrl} />
 
               <div className="space-y-1.5">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email">Work Email</Label>
                 <div className="relative">
                   <Input
                     id="email"
                     name="email"
                     type="email"
                     value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      setSelectedProfile("");
-                    }}
+                    onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@company.com"
                     required
                     autoComplete="email"
@@ -170,7 +98,7 @@ function LoginFormContent() {
                     placeholder="••••••••"
                     required
                     autoComplete="current-password"
-                    className="pr-10 font-mono"
+                    className="pr-10"
                   />
                   <button
                     type="button"
@@ -202,23 +130,21 @@ function LoginFormContent() {
                 disabled={signInPending}
               >
                 <Lock className="h-4 w-4" />
-                {signInPending ? "Authenticating…" : "Sign In to Workspace"}
+                {signInPending ? "Signing in…" : "Sign In to Workspace"}
               </Button>
             </form>
           </div>
 
-          <div className="mt-6 rounded-lg border border-border/60 bg-secondary/30 p-3.5 text-center space-y-1.5">
-            <p className="text-xs font-medium text-foreground">
-              Configured Profiles & Credentials
+          <div className="mt-8 pt-5 border-t border-border/60 text-center space-y-2">
+            <p className="text-xs text-muted-foreground">
+              New to Pipeline OS?
             </p>
-            <div className="text-[11px] text-muted-foreground space-y-1 font-mono">
-              <div>Admin: <span className="text-primary">admin@pipelineos.app</span> / <span className="text-primary">admin123</span></div>
-              <div>Manager: <span className="text-primary">meera@pipelineos.app</span> / <span className="text-primary">manager123</span></div>
-              <div>Executive: <span className="text-primary">rahul@pipelineos.app</span> / <span className="text-primary">exec123</span></div>
-            </div>
-            <p className="text-[11px] text-muted-foreground pt-1">
-              Custom team members added in Settings can log in with their assigned corporate email.
-            </p>
+            <Link
+              href="/signup"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+            >
+              Create a new workspace account <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
         </motion.div>
       </div>
@@ -235,4 +161,5 @@ export default function LoginPage() {
     </Suspense>
   );
 }
+
 

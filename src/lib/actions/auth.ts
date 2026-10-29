@@ -85,7 +85,7 @@ export async function signUpAction(
   _prev: AuthActionState,
   formData: FormData
 ): Promise<AuthActionState> {
-  const email = String(formData.get("email") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   const fullName = String(formData.get("full_name") ?? "").trim();
 
@@ -96,22 +96,58 @@ export async function signUpAction(
     return { error: "Password must be at least 8 characters." };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { full_name: fullName, role: "sales_executive" },
-      emailRedirectTo: `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/dashboard`,
-    },
-  });
-
-  if (error) {
-    return { error: error.message };
+  // If in preview/demo mode, register user and establish session
+  if (DEMO_MODE) {
+    const cookieStore = await cookies();
+    const existing = demoProfiles.find((p) => p.email.toLowerCase() === email);
+    if (existing) {
+      return { error: "An account with this email already exists." };
+    }
+    const newProfile = {
+      id: crypto.randomUUID(),
+      full_name: fullName,
+      email,
+      phone: null,
+      avatar_url: null,
+      role: "admin" as const,
+      manager_id: null,
+      is_active: true,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    demoProfiles.push(newProfile);
+    cookieStore.set(DEMO_COOKIE_NAME, "true", { path: "/", maxAge: 60 * 60 * 24 * 7, sameSite: "lax" });
+    cookieStore.set(DEMO_USER_COOKIE_NAME, newProfile.id, { path: "/", maxAge: 60 * 60 * 24 * 7, sameSite: "lax" });
+    redirect("/dashboard");
   }
 
-  return { success: "Account created. Check your inbox to confirm your email, then sign in." };
+  try {
+    const supabase = await createClient();
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://leads-to-sales-livid.vercel.app";
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { full_name: fullName, role: "admin" },
+        emailRedirectTo: `${siteUrl}/dashboard`,
+      },
+    });
+
+    if (error) {
+      return { error: error.message };
+    }
+
+    if (data.session) {
+      redirect("/dashboard");
+    }
+
+    return { success: "Account created successfully! Check your inbox to confirm your email, then sign in." };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Registration failed";
+    return { error: msg };
+  }
 }
+
 
 export async function forgotPasswordAction(
   _prev: AuthActionState,
