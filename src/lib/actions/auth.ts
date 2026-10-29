@@ -17,27 +17,53 @@ export async function signInAction(
 ): Promise<AuthActionState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
+  const redirectParam = String(formData.get("redirect") ?? "").trim();
+  const targetRedirect = redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")
+    ? redirectParam
+    : "/dashboard";
 
   if (!email || !password) {
     return { error: "Enter your email and password." };
   }
 
+  if (password.length < 4) {
+    return { error: "Password must be at least 4 characters." };
+  }
+
   // If Supabase is not connected yet or in preview mode, allow signing in with credentials
   if (DEMO_MODE) {
     const cookieStore = await cookies();
-    const matchedProfile = demoProfiles.find((p) => p.email.toLowerCase() === email);
-    const userId = matchedProfile ? matchedProfile.id : DEMO_USER_ID;
+    
+    // Look up existing profile by email or alias
+    let matchedProfile = demoProfiles.find(
+      (p) => p.email.toLowerCase() === email || (email === "demo@pipelineos.app" && p.role === "admin")
+    );
 
-    // Update profile with the entered email if not previously matched
-    if (!matchedProfile && demoProfiles[0]) {
-      demoProfiles[0].email = email;
+    // If custom email entered, create a profile for them so admin profile is preserved
+    if (!matchedProfile) {
       const namePart = email.split("@")[0].replace(/[._]/g, " ");
-      demoProfiles[0].full_name = namePart.charAt(0).toUpperCase() + namePart.slice(1);
+      const formattedName = namePart.charAt(0).toUpperCase() + namePart.slice(1);
+      const newProfile = {
+        id: crypto.randomUUID(),
+        full_name: formattedName,
+        email,
+        phone: null,
+        avatar_url: null,
+        role: "sales_executive" as const,
+        manager_id: demoProfiles.find((p) => p.role === "sales_manager")?.id ?? null,
+        is_active: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      demoProfiles.push(newProfile);
+      matchedProfile = newProfile;
     }
 
-    cookieStore.set(DEMO_COOKIE_NAME, "true", { path: "/", maxAge: 60 * 60 * 24 * 7 });
-    cookieStore.set(DEMO_USER_COOKIE_NAME, userId, { path: "/", maxAge: 60 * 60 * 24 * 7 });
-    redirect("/dashboard");
+    const userId = matchedProfile.id;
+
+    cookieStore.set(DEMO_COOKIE_NAME, "true", { path: "/", maxAge: 60 * 60 * 24 * 7, sameSite: "lax" });
+    cookieStore.set(DEMO_USER_COOKIE_NAME, userId, { path: "/", maxAge: 60 * 60 * 24 * 7, sameSite: "lax" });
+    redirect(targetRedirect);
   }
 
   try {
@@ -52,7 +78,7 @@ export async function signInAction(
     return { error: msg };
   }
 
-  redirect("/dashboard");
+  redirect(targetRedirect);
 }
 
 export async function signUpAction(

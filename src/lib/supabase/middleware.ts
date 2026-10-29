@@ -1,18 +1,40 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { DEMO_MODE, DEMO_COOKIE_NAME } from "@/lib/demo/mode";
+import { DEMO_MODE, DEMO_COOKIE_NAME, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
 
 const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/auth"];
 
 export async function updateSession(request: NextRequest) {
   const isDemo = DEMO_MODE || request.cookies.get(DEMO_COOKIE_NAME)?.value === "true";
+  const path = request.nextUrl.pathname;
+  const isPublic = PUBLIC_PATHS.some((p) => path.startsWith(p));
 
   if (isDemo) {
-    if (request.nextUrl.pathname === "/" || request.nextUrl.pathname === "/login") {
+    const demoUserId = request.cookies.get(DEMO_USER_COOKIE_NAME)?.value;
+    const isAuthenticated = Boolean(demoUserId);
+
+    // Root path redirect
+    if (path === "/") {
+      const url = request.nextUrl.clone();
+      url.pathname = isAuthenticated ? "/dashboard" : "/login";
+      return NextResponse.redirect(url);
+    }
+
+    // Visiting login while already authenticated -> go to dashboard
+    if (path === "/login" && isAuthenticated) {
       const url = request.nextUrl.clone();
       url.pathname = "/dashboard";
       return NextResponse.redirect(url);
     }
+
+    // Unauthenticated user trying to access protected route -> redirect to /login
+    if (!isAuthenticated && !isPublic) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      url.searchParams.set("redirect", path);
+      return NextResponse.redirect(url);
+    }
+
     return NextResponse.next({ request });
   }
 
@@ -39,13 +61,22 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let user = null;
+  try {
+    const authResult = await supabase.auth.getUser();
+    user = authResult.data.user;
+  } catch {
+    user = null;
+  }
 
-  const path = request.nextUrl.pathname;
-  const isPublic = PUBLIC_PATHS.some((p) => path.startsWith(p));
+  // Root path handling
+  if (path === "/") {
+    const url = request.nextUrl.clone();
+    url.pathname = user ? "/dashboard" : "/login";
+    return NextResponse.redirect(url);
+  }
 
+  // Unauthenticated user attempting to access protected route
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
@@ -53,7 +84,8 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (user && (path === "/login" || path === "/")) {
+  // Authenticated user attempting to access login
+  if (user && path === "/login") {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     return NextResponse.redirect(url);
@@ -61,3 +93,4 @@ export async function updateSession(request: NextRequest) {
 
   return supabaseResponse;
 }
+

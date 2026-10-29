@@ -15,10 +15,10 @@ const now = () => new Date().toISOString();
 export const DEMO_USER_ID = "00000000-0000-0000-0000-000000000001";
 
 export const profiles: Profile[] = [
-  { id: DEMO_USER_ID, full_name: "You (Demo Admin)", email: "demo@pipelineos.app", phone: "+91 90000 00000", avatar_url: null, role: "admin", manager_id: null, is_active: true, created_at: now(), updated_at: now() },
-  { id: "00000000-0000-0000-0000-000000000002", full_name: "Meera Kapoor", email: "meera@pipelineos.app", phone: null, avatar_url: null, role: "sales_manager", manager_id: null, is_active: true, created_at: now(), updated_at: now() },
-  { id: "00000000-0000-0000-0000-000000000003", full_name: "Rahul Nair", email: "rahul@pipelineos.app", phone: null, avatar_url: null, role: "sales_executive", manager_id: "00000000-0000-0000-0000-000000000002", is_active: true, created_at: now(), updated_at: now() },
-  { id: "00000000-0000-0000-0000-000000000004", full_name: "Ananya Iyer", email: "ananya@pipelineos.app", phone: null, avatar_url: null, role: "sales_executive", manager_id: "00000000-0000-0000-0000-000000000002", is_active: true, created_at: now(), updated_at: now() },
+  { id: DEMO_USER_ID, full_name: "System Administrator", email: "admin@pipelineos.app", phone: "+91 90000 00000", avatar_url: null, role: "admin", manager_id: null, is_active: true, created_at: now(), updated_at: now() },
+  { id: "00000000-0000-0000-0000-000000000002", full_name: "Meera Kapoor", email: "meera@pipelineos.app", phone: "+91 98200 11223", avatar_url: null, role: "sales_manager", manager_id: null, is_active: true, created_at: now(), updated_at: now() },
+  { id: "00000000-0000-0000-0000-000000000003", full_name: "Rahul Nair", email: "rahul@pipelineos.app", phone: "+91 98200 44556", avatar_url: null, role: "sales_executive", manager_id: "00000000-0000-0000-0000-000000000002", is_active: true, created_at: now(), updated_at: now() },
+  { id: "00000000-0000-0000-0000-000000000004", full_name: "Ananya Iyer", email: "ananya@pipelineos.app", phone: "+91 98200 77889", avatar_url: null, role: "sales_executive", manager_id: "00000000-0000-0000-0000-000000000002", is_active: true, created_at: now(), updated_at: now() },
 ];
 
 export const leadSources: LeadSource[] = [

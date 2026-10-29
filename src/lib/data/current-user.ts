@@ -10,7 +10,10 @@ export async function getCurrentProfile(): Promise<{ userId: string; email: stri
   const isDemo = DEMO_MODE || cookieStore.get(DEMO_COOKIE_NAME)?.value === "true";
 
   if (isDemo) {
-    const activeUserId = cookieStore.get(DEMO_USER_COOKIE_NAME)?.value || DEMO_USER_ID;
+    const activeUserId = cookieStore.get(DEMO_USER_COOKIE_NAME)?.value;
+    if (!activeUserId) {
+      redirect("/login");
+    }
     const profile = demoProfiles.find((p) => p.id === activeUserId) || demoProfiles[0];
     return { userId: profile.id, email: profile.email, profile };
   }
