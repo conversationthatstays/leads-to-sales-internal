@@ -13,12 +13,17 @@ export async function getAuditLogs(limit = 50): Promise<AuditLog[]> {
       .slice(0, limit);
   }
 
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("audit_logs")
-    .select("*, actor:profiles!audit_logs_actor_id_fkey(full_name)")
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  return (data as unknown as AuditLog[]) ?? [];
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("audit_logs")
+      .select("*, actor:profiles!audit_logs_actor_id_fkey(full_name)")
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    return (data as unknown as AuditLog[]) ?? [];
+  } catch (err) {
+    console.error("Error in getAuditLogs:", err);
+    return [];
+  }
 }
 

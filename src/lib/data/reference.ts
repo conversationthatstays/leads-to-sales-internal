@@ -5,30 +5,50 @@ import * as demo from "@/lib/demo/store";
 
 export async function getPipelineStages(): Promise<PipelineStage[]> {
   if (DEMO_MODE) return [...demo.pipelineStages].sort((a, b) => a.position - b.position);
-  const supabase = await createClient();
-  const { data } = await supabase.from("pipeline_stages").select("*").eq("is_active", true).order("position");
-  return (data as PipelineStage[]) ?? [];
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase.from("pipeline_stages").select("*").eq("is_active", true).order("position");
+    return (data as PipelineStage[]) ?? [];
+  } catch (err) {
+    console.error("Error in getPipelineStages:", err);
+    return [];
+  }
 }
 
 export async function getLeadSources(): Promise<LeadSource[]> {
   if (DEMO_MODE) return demo.leadSources;
-  const supabase = await createClient();
-  const { data } = await supabase.from("lead_sources").select("*").eq("is_active", true).order("name");
-  return (data as LeadSource[]) ?? [];
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase.from("lead_sources").select("*").eq("is_active", true).order("name");
+    return (data as LeadSource[]) ?? [];
+  } catch (err) {
+    console.error("Error in getLeadSources:", err);
+    return [];
+  }
 }
 
 export async function getProducts(): Promise<Product[]> {
   if (DEMO_MODE) return demo.products;
-  const supabase = await createClient();
-  const { data } = await supabase.from("products").select("*").eq("is_active", true).order("name");
-  return (data as Product[]) ?? [];
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase.from("products").select("*").eq("is_active", true).order("name");
+    return (data as Product[]) ?? [];
+  } catch (err) {
+    console.error("Error in getProducts:", err);
+    return [];
+  }
 }
 
 export async function getProfiles(): Promise<Profile[]> {
   if (DEMO_MODE) return demo.profiles;
-  const supabase = await createClient();
-  const { data } = await supabase.from("profiles").select("*").eq("is_active", true).order("full_name");
-  return (data as Profile[]) ?? [];
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase.from("profiles").select("*").eq("is_active", true).order("full_name");
+    return (data as Profile[]) ?? [];
+  } catch (err) {
+    console.error("Error in getProfiles:", err);
+    return [];
+  }
 }
 
 export async function getRecentNotifications(userId: string, limit = 20) {
@@ -38,23 +58,33 @@ export async function getRecentNotifications(userId: string, limit = 20) {
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, limit);
   }
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("notifications")
-    .select("*")
-    .eq("recipient_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  return data ?? [];
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("notifications")
+      .select("*")
+      .eq("recipient_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    return data ?? [];
+  } catch (err) {
+    console.error("Error in getRecentNotifications:", err);
+    return [];
+  }
 }
 
 export async function getUnreadNotificationCount(userId: string): Promise<number> {
   if (DEMO_MODE) return demo.notifications.filter((n) => n.recipient_id === userId && !n.is_read).length;
-  const supabase = await createClient();
-  const { count } = await supabase
-    .from("notifications")
-    .select("id", { count: "exact", head: true })
-    .eq("recipient_id", userId)
-    .eq("is_read", false);
-  return count ?? 0;
+  try {
+    const supabase = await createClient();
+    const { count } = await supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("recipient_id", userId)
+      .eq("is_read", false);
+    return count ?? 0;
+  } catch (err) {
+    console.error("Error in getUnreadNotificationCount:", err);
+    return 0;
+  }
 }

@@ -78,15 +78,20 @@ export async function getWonVsLost(): Promise<{ name: string; value: number }[]>
     ];
   }
 
-  const supabase = await createClient();
-  const [won, lost] = await Promise.all([
-    supabase.from("leads").select("id", { count: "exact", head: true }).eq("status", "won"),
-    supabase.from("leads").select("id", { count: "exact", head: true }).eq("status", "lost"),
-  ]);
-  return [
-    { name: "Won", value: won.count ?? 0 },
-    { name: "Lost", value: lost.count ?? 0 },
-  ];
+  try {
+    const supabase = await createClient();
+    const [won, lost] = await Promise.all([
+      supabase.from("leads").select("id", { count: "exact", head: true }).eq("status", "won"),
+      supabase.from("leads").select("id", { count: "exact", head: true }).eq("status", "lost"),
+    ]);
+    return [
+      { name: "Won", value: won.count ?? 0 },
+      { name: "Lost", value: lost.count ?? 0 },
+    ];
+  } catch (err) {
+    console.error("Error in getWonVsLost:", err);
+    return [{ name: "Won", value: 0 }, { name: "Lost", value: 0 }];
+  }
 }
 
 export async function getLostReasons(): Promise<{ reason: string; count: number }[]> {
@@ -99,14 +104,19 @@ export async function getLostReasons(): Promise<{ reason: string; count: number 
     return Array.from(counts.entries()).map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);
   }
 
-  const supabase = await createClient();
-  const { data } = await supabase.from("leads").select("lost_reason").eq("status", "lost").not("lost_reason", "is", null);
-  const counts = new Map<string, number>();
-  for (const l of data ?? []) {
-    const reason = l.lost_reason ?? "Other";
-    counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase.from("leads").select("lost_reason").eq("status", "lost").not("lost_reason", "is", null);
+    const counts = new Map<string, number>();
+    for (const l of data ?? []) {
+      const reason = l.lost_reason ?? "Other";
+      counts.set(reason, (counts.get(reason) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);
+  } catch (err) {
+    console.error("Error in getLostReasons:", err);
+    return [];
   }
-  return Array.from(counts.entries()).map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);
 }
 
 export async function getSalesCycleAndDealSize(): Promise<{ avgDealSize: number; avgSalesCycleDays: number }> {
@@ -119,15 +129,20 @@ export async function getSalesCycleAndDealSize(): Promise<{ avgDealSize: number;
     return { avgDealSize, avgSalesCycleDays: Math.max(1, Math.round(avgSalesCycleDays)) };
   }
 
-  const supabase = await createClient();
-  const { data: won } = await supabase.from("leads").select("actual_sales_value, created_at, updated_at").eq("status", "won");
-  if (!won || won.length === 0) return { avgDealSize: 0, avgSalesCycleDays: 0 };
+  try {
+    const supabase = await createClient();
+    const { data: won } = await supabase.from("leads").select("actual_sales_value, created_at, updated_at").eq("status", "won");
+    if (!won || won.length === 0) return { avgDealSize: 0, avgSalesCycleDays: 0 };
 
-  const avgDealSize = won.reduce((sum, l) => sum + (l.actual_sales_value ?? 0), 0) / won.length;
-  const avgSalesCycleDays =
-    won.reduce((sum, l) => sum + (new Date(l.updated_at).getTime() - new Date(l.created_at).getTime()) / 86400000, 0) / won.length;
+    const avgDealSize = won.reduce((sum, l) => sum + (l.actual_sales_value ?? 0), 0) / won.length;
+    const avgSalesCycleDays =
+      won.reduce((sum, l) => sum + (new Date(l.updated_at).getTime() - new Date(l.created_at).getTime()) / 86400000, 0) / won.length;
 
-  return { avgDealSize, avgSalesCycleDays: Math.round(avgSalesCycleDays) };
+    return { avgDealSize, avgSalesCycleDays: Math.round(avgSalesCycleDays) };
+  } catch (err) {
+    console.error("Error in getSalesCycleAndDealSize:", err);
+    return { avgDealSize: 0, avgSalesCycleDays: 0 };
+  }
 }
 
 export async function getSalespersonPerformance(): Promise<SalespersonPerformance[]> {
@@ -160,39 +175,44 @@ export async function getSalespersonPerformance(): Promise<SalespersonPerformanc
       .sort((a, b) => b.revenue - a.revenue);
   }
 
-  const supabase = await createClient();
-  const { data: profiles } = await supabase.from("profiles").select("id, full_name").eq("role", "sales_executive").eq("is_active", true);
+  try {
+    const supabase = await createClient();
+    const { data: profiles } = await supabase.from("profiles").select("id, full_name").eq("role", "sales_executive").eq("is_active", true);
 
-  const results: SalespersonPerformance[] = [];
+    const results: SalespersonPerformance[] = [];
 
-  for (const p of profiles ?? []) {
-    const [leadsRes, followUpsRes, oppsRes, wonRes, totalRes, salesRes, overdueRes] = await Promise.all([
-      supabase.from("leads").select("id", { count: "exact", head: true }).eq("assigned_to", p.id),
-      supabase.from("follow_ups").select("id", { count: "exact", head: true }).eq("owner_id", p.id).eq("status", "completed"),
-      supabase.from("opportunities").select("id", { count: "exact", head: true }).eq("salesperson_id", p.id),
-      supabase.from("leads").select("id", { count: "exact", head: true }).eq("assigned_to", p.id).eq("status", "won"),
-      supabase.from("leads").select("id", { count: "exact", head: true }).eq("assigned_to", p.id),
-      supabase.from("sales").select("amount").eq("salesperson_id", p.id),
-      supabase.from("follow_ups").select("id", { count: "exact", head: true }).eq("owner_id", p.id).eq("status", "scheduled").lt("scheduled_at", new Date().toISOString()),
-    ]);
+    for (const p of profiles ?? []) {
+      const [leadsRes, followUpsRes, oppsRes, wonRes, totalRes, salesRes, overdueRes] = await Promise.all([
+        supabase.from("leads").select("id", { count: "exact", head: true }).eq("assigned_to", p.id),
+        supabase.from("follow_ups").select("id", { count: "exact", head: true }).eq("assigned_to", p.id).eq("is_completed", true),
+        supabase.from("opportunities").select("id", { count: "exact", head: true }).eq("assigned_to", p.id),
+        supabase.from("leads").select("id", { count: "exact", head: true }).eq("assigned_to", p.id).eq("status", "won"),
+        supabase.from("leads").select("id", { count: "exact", head: true }).eq("assigned_to", p.id),
+        supabase.from("sales_records").select("final_deal_value").eq("closed_by", p.id),
+        supabase.from("follow_ups").select("id", { count: "exact", head: true }).eq("assigned_to", p.id).eq("is_completed", false).lt("scheduled_at", new Date().toISOString()),
+      ]);
 
-    const leadsAssigned = leadsRes.count ?? 0;
-    const dealsWon = wonRes.count ?? 0;
-    const revenue = (salesRes.data ?? []).reduce((sum, s) => sum + (s.amount ?? 0), 0);
+      const leadsAssigned = leadsRes.count ?? 0;
+      const dealsWon = wonRes.count ?? 0;
+      const revenue = (salesRes.data ?? []).reduce((sum, s) => sum + (Number(s.final_deal_value) || 0), 0);
 
-    results.push({
-      id: p.id,
-      name: p.full_name,
-      leadsAssigned,
-      followUpsCompleted: followUpsRes.count ?? 0,
-      opportunities: oppsRes.count ?? 0,
-      dealsWon,
-      revenue,
-      conversionRate: (totalRes.count ?? 0) > 0 ? Math.round((dealsWon / (totalRes.count ?? 1)) * 1000) / 10 : 0,
-      overdueFollowUps: overdueRes.count ?? 0,
-    });
+      results.push({
+        id: p.id,
+        name: p.full_name,
+        leadsAssigned,
+        followUpsCompleted: followUpsRes.count ?? 0,
+        opportunities: oppsRes.count ?? 0,
+        dealsWon,
+        revenue,
+        conversionRate: (totalRes.count ?? 0) > 0 ? Math.round((dealsWon / (totalRes.count ?? 1)) * 1000) / 10 : 0,
+        overdueFollowUps: overdueRes.count ?? 0,
+      });
+    }
+
+    return results.sort((a, b) => b.revenue - a.revenue);
+  } catch (err) {
+    console.error("Error in getSalespersonPerformance:", err);
+    return [];
   }
-
-  return results.sort((a, b) => b.revenue - a.revenue);
 }
 

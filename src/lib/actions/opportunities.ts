@@ -57,7 +57,16 @@ export async function createOpportunity(input: CreateOpportunityInput) {
 
   const { data, error } = await supabase
     .from("opportunities")
-    .insert({ ...input, salesperson_id: input.salesperson_id ?? user?.id })
+    .insert({
+      title: input.deal_name,
+      deal_value: input.expected_value,
+      lead_id: input.lead_id ?? null,
+      customer_id: input.customer_id ?? null,
+      custom_product_name: input.custom_product_name ?? null,
+      assigned_to: input.salesperson_id ?? user?.id ?? null,
+      stage_id: input.stage_id ?? null,
+      expected_closing_date: input.expected_closing_date ?? null,
+    })
     .select()
     .single();
 

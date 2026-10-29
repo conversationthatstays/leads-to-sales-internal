@@ -122,17 +122,15 @@ export async function createQuotation(input: CreateQuotationInput) {
     .insert({
       lead_id: input.lead_id ?? null,
       customer_id: input.customer_id ?? null,
-      contact_person: input.contact_person ?? null,
-      billing_address: input.billing_address ?? null,
-      validity_date: input.validity_date ?? null,
-      payment_terms: input.payment_terms ?? null,
+      valid_until: input.validity_date ?? null,
+      terms_and_conditions: input.payment_terms ?? null,
       notes: input.notes ?? null,
       subtotal,
-      discount_total: discountTotal,
-      tax_total: taxTotal,
-      grand_total: grandTotal,
+      discount_amount: discountTotal,
+      tax_amount: taxTotal,
+      total_amount: grandTotal,
       status: "draft",
-      created_by: user?.id,
+      issued_by: user?.id,
     })
     .select()
     .single();
@@ -140,16 +138,15 @@ export async function createQuotation(input: CreateQuotationInput) {
   if (error) return { error: error.message };
 
   const { error: itemsError } = await supabase.from("quotation_items").insert(
-    lineItems.map((item, i) => ({
+    lineItems.map((item) => ({
       quotation_id: quotation.id,
       product_id: item.product_id ?? null,
-      description: item.description,
+      item_description: item.description,
       quantity: item.quantity,
-      unit_rate: item.unit_rate,
+      unit_price: item.unit_rate,
       discount_percent: item.discount_percent,
-      tax_percent: item.tax_percent,
+      tax_rate: item.tax_percent,
       line_total: item.line_total,
-      position: i,
     }))
   );
 

@@ -13,6 +13,17 @@ function hydrateFollowUp(f: FollowUp): FollowUp {
   };
 }
 
+function mapDbFollowUp(f: any): FollowUp {
+  return {
+    ...f,
+    owner: f.assigned_to_profile ?? f.owner ?? null,
+    owner_id: f.assigned_to ?? f.owner_id ?? null,
+    method: f.channel ?? f.method ?? "call",
+    status: f.is_completed ? "completed" : "scheduled",
+    priority: f.lead?.priority ?? "medium",
+  };
+}
+
 export async function getOverdueFollowUps(limit = 6): Promise<FollowUp[]> {
   if (DEMO_MODE) {
     const now = new Date().toISOString();
@@ -23,16 +34,21 @@ export async function getOverdueFollowUps(limit = 6): Promise<FollowUp[]> {
       .slice(0, limit);
   }
 
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("follow_ups")
-    .select("*, lead:leads(id, customer_name, company_name, priority), owner:profiles!follow_ups_owner_id_fkey(id, full_name)")
-    .eq("status", "scheduled")
-    .lt("scheduled_at", new Date().toISOString())
-    .order("scheduled_at", { ascending: true })
-    .limit(limit);
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("follow_ups")
+      .select("*, lead:leads(id, customer_name, company_name, priority), assigned_to_profile:profiles!follow_ups_assigned_to_fkey(id, full_name)")
+      .eq("is_completed", false)
+      .lt("scheduled_at", new Date().toISOString())
+      .order("scheduled_at", { ascending: true })
+      .limit(limit);
 
-  return (data as unknown as FollowUp[]) ?? [];
+    return (data ?? []).map(mapDbFollowUp);
+  } catch (err) {
+    console.error("Error in getOverdueFollowUps:", err);
+    return [];
+  }
 }
 
 export async function getFollowUpsByView(view: "today" | "upcoming" | "overdue" | "completed", userId?: string, isManager?: boolean) {
@@ -64,29 +80,34 @@ export async function getFollowUpsByView(view: "today" | "upcoming" | "overdue" 
     );
   }
 
-  const supabase = await createClient();
-  let query = supabase
-    .from("follow_ups")
-    .select("*, lead:leads(id, customer_name, company_name, priority, phone), owner:profiles!follow_ups_owner_id_fkey(id, full_name)");
+  try {
+    const supabase = await createClient();
+    let query = supabase
+      .from("follow_ups")
+      .select("*, lead:leads(id, customer_name, company_name, priority, phone), assigned_to_profile:profiles!follow_ups_assigned_to_fkey(id, full_name)");
 
-  if (!isManager && userId) query = query.eq("owner_id", userId);
+    if (!isManager && userId) query = query.eq("assigned_to", userId);
 
-  const now = new Date();
-  const startOfDay = new Date(now);
-  startOfDay.setHours(0, 0, 0, 0);
-  const endOfDay = new Date(startOfDay.getTime() + 86400000);
+    const now = new Date();
+    const startOfDay = new Date(now);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(startOfDay.getTime() + 86400000);
 
-  if (view === "today") {
-    query = query.eq("status", "scheduled").gte("scheduled_at", startOfDay.toISOString()).lt("scheduled_at", endOfDay.toISOString());
-  } else if (view === "upcoming") {
-    query = query.eq("status", "scheduled").gte("scheduled_at", endOfDay.toISOString());
-  } else if (view === "overdue") {
-    query = query.eq("status", "scheduled").lt("scheduled_at", now.toISOString());
-  } else {
-    query = query.eq("status", "completed");
+    if (view === "today") {
+      query = query.eq("is_completed", false).gte("scheduled_at", startOfDay.toISOString()).lt("scheduled_at", endOfDay.toISOString());
+    } else if (view === "upcoming") {
+      query = query.eq("is_completed", false).gte("scheduled_at", endOfDay.toISOString());
+    } else if (view === "overdue") {
+      query = query.eq("is_completed", false).lt("scheduled_at", now.toISOString());
+    } else {
+      query = query.eq("is_completed", true);
+    }
+
+    const { data } = await query.order("scheduled_at", { ascending: view !== "completed" });
+    return (data ?? []).map(mapDbFollowUp);
+  } catch (err) {
+    console.error("Error in getFollowUpsByView:", err);
+    return [];
   }
-
-  const { data } = await query.order("scheduled_at", { ascending: view !== "completed" });
-  return (data as unknown as FollowUp[]) ?? [];
 }
 

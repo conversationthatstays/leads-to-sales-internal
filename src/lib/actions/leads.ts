@@ -482,13 +482,13 @@ export async function markLeadWon(id: string, input: MarkWonInput, wonStageId: s
       .eq("id", customerId);
   }
 
-  await supabase.from("sales").insert({
+  await supabase.from("sales_records").insert({
     lead_id: id,
     customer_id: customerId,
-    salesperson_id: lead.assigned_to,
-    amount: input.finalValue,
+    closed_by: lead.assigned_to,
+    final_deal_value: input.finalValue,
     closed_at: input.closingDate,
-    notes: input.notes ?? null,
+    remarks: input.notes ?? null,
   });
 
   await addActivity(id, "deal_won", `Deal won — ${lead.company_name ?? lead.customer_name}`, userId, { amount: input.finalValue });
@@ -582,7 +582,7 @@ export async function addLeadNote(leadId: string, body: string) {
   }
 
   const supabase = await createClient();
-  await supabase.from("lead_notes").insert({ lead_id: leadId, body, created_by: userId });
+  await supabase.from("lead_notes").insert({ lead_id: leadId, content: body, author_id: userId });
   await addActivity(leadId, "note_added", body.slice(0, 120), userId);
   revalidatePath(`/leads/${leadId}`);
   return { success: true };
@@ -635,7 +635,15 @@ export async function scheduleFollowUp(input: {
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.from("follow_ups").insert({ ...input, created_by: userId, status: "scheduled" });
+  const { error } = await supabase.from("follow_ups").insert({
+    lead_id: input.lead_id ?? null,
+    assigned_to: input.owner_id ?? userId,
+    channel: input.method ?? "call",
+    agenda: input.next_action ?? null,
+    scheduled_at: input.scheduled_at,
+    is_completed: false,
+    created_by: userId,
+  });
   if (error) return { error: error.message };
 
   if (input.lead_id) {
@@ -701,22 +709,23 @@ export async function completeFollowUp(id: string, result: string, notes: string
 
   await supabase
     .from("follow_ups")
-    .update({ status: "completed", result, notes, completed_at: new Date().toISOString() })
+    .update({ is_completed: true, completion_notes: notes || result, completed_at: new Date().toISOString() })
     .eq("id", id);
 
   if (fu?.lead_id) {
-    await addActivity(fu.lead_id, fu.method === "call" ? "call" : fu.method === "email" ? "email" : fu.method === "whatsapp" ? "whatsapp" : "meeting", `Follow-up completed: ${result}`, userId, { notes });
+    const channel = fu.channel ?? fu.method ?? "call";
+    const actType = channel === "call" ? "call" : channel === "email" ? "email" : channel === "whatsapp" ? "whatsapp" : "meeting";
+    await addActivity(fu.lead_id, actType, `Follow-up completed: ${result}`, userId, { notes });
     await supabase.from("leads").update({ last_interaction_at: new Date().toISOString() }).eq("id", fu.lead_id);
 
     if (nextFollowUpDate) {
       await supabase.from("follow_ups").insert({
         lead_id: fu.lead_id,
-        owner_id: fu.owner_id,
-        method: fu.method,
+        assigned_to: fu.assigned_to ?? fu.owner_id ?? userId,
+        channel: channel,
         scheduled_at: nextFollowUpDate,
-        status: "scheduled",
-        priority: fu.priority,
-        previous_interaction: result,
+        is_completed: false,
+        agenda: result ?? null,
         created_by: userId,
       });
       await supabase.from("leads").update({ next_follow_up_at: nextFollowUpDate }).eq("id", fu.lead_id);
@@ -771,15 +780,14 @@ export async function convertLeadToOpportunity(leadId: string) {
     .from("opportunities")
     .insert({
       lead_id: leadId,
-      deal_name: `${lead.company_name ?? lead.customer_name} — ${lead.requirement ?? "Deal"}`.slice(0, 120),
-      expected_value: lead.estimated_deal_value ?? 0,
+      customer_id: lead.customer_id,
+      title: `${lead.company_name ?? lead.customer_name} — ${lead.requirement ?? "Deal"}`.slice(0, 120),
+      deal_value: lead.estimated_deal_value ?? 0,
       probability: lead.probability ?? 20,
       expected_closing_date: lead.expected_closing_date,
-      product_id: lead.product_id,
       custom_product_name: lead.custom_product_name,
-      salesperson_id: lead.assigned_to,
+      assigned_to: lead.assigned_to ?? userId,
       stage_id: lead.stage_id,
-      notes: `Created from ${lead.lead_code}`,
     })
     .select()
     .single();

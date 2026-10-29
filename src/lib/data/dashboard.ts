@@ -67,55 +67,70 @@ export async function getDashboardKpis(profile?: Profile | null): Promise<Dashbo
     };
   }
 
-  const supabase = await createClient();
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
+  try {
+    const supabase = await createClient();
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
 
-  // In Supabase mode, PostgreSQL RLS policies enforce role-scoping on authenticated calls
-  const [
-    totalLeadsRes,
-    newLeadsRes,
-    qualifiedRes,
-    oppsRes,
-    pipelineRes,
-    wonRes,
-    wonLeadsCountRes,
-    overdueRes,
-    todayFollowUpsRes,
-  ] = await Promise.all([
-    supabase.from("leads").select("id", { count: "exact", head: true }).eq("is_archived", false),
-    supabase.from("leads").select("id", { count: "exact", head: true }).gte("created_at", startOfDay.toISOString()),
-    supabase.from("leads").select("id", { count: "exact", head: true }).eq("status", "open").gte("lead_score", 50),
-    supabase.from("opportunities").select("id", { count: "exact", head: true }).eq("status", "open"),
-    supabase.from("leads").select("estimated_deal_value").eq("status", "open"),
-    supabase.from("sales").select("amount"),
-    supabase.from("leads").select("id", { count: "exact", head: true }).eq("status", "won"),
-    supabase.from("follow_ups").select("id", { count: "exact", head: true }).eq("status", "scheduled").lt("scheduled_at", new Date().toISOString()),
-    supabase
-      .from("follow_ups")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "scheduled")
-      .gte("scheduled_at", startOfDay.toISOString())
-      .lt("scheduled_at", new Date(startOfDay.getTime() + 86400000).toISOString()),
-  ]);
+    // In Supabase mode, PostgreSQL RLS policies enforce role-scoping on authenticated calls
+    const [
+      totalLeadsRes,
+      newLeadsRes,
+      qualifiedRes,
+      oppsRes,
+      pipelineRes,
+      wonRes,
+      wonLeadsCountRes,
+      overdueRes,
+      todayFollowUpsRes,
+    ] = await Promise.all([
+      supabase.from("leads").select("id", { count: "exact", head: true }).eq("is_archived", false),
+      supabase.from("leads").select("id", { count: "exact", head: true }).gte("created_at", startOfDay.toISOString()),
+      supabase.from("leads").select("id", { count: "exact", head: true }).eq("status", "open").gte("lead_score", 50),
+      supabase.from("opportunities").select("id", { count: "exact", head: true }),
+      supabase.from("leads").select("estimated_deal_value").eq("status", "open"),
+      supabase.from("sales_records").select("final_deal_value"),
+      supabase.from("leads").select("id", { count: "exact", head: true }).eq("status", "won"),
+      supabase.from("follow_ups").select("id", { count: "exact", head: true }).eq("is_completed", false).lt("scheduled_at", new Date().toISOString()),
+      supabase
+        .from("follow_ups")
+        .select("id", { count: "exact", head: true })
+        .eq("is_completed", false)
+        .gte("scheduled_at", startOfDay.toISOString())
+        .lt("scheduled_at", new Date(startOfDay.getTime() + 86400000).toISOString()),
+    ]);
 
-  const pipelineValue = (pipelineRes.data ?? []).reduce((sum, l) => sum + (l.estimated_deal_value ?? 0), 0);
-  const wonRevenue = (wonRes.data ?? []).reduce((sum, s) => sum + (s.amount ?? 0), 0);
-  const totalLeads = totalLeadsRes.count ?? 0;
-  const wonCount = wonLeadsCountRes.count ?? 0;
-  const conversionRate = totalLeads > 0 ? Math.round((wonCount / totalLeads) * 1000) / 10 : 0;
+    const pipelineValue = (pipelineRes.data ?? []).reduce((sum, l) => sum + (l.estimated_deal_value ?? 0), 0);
+    const wonRevenue = (wonRes.data ?? []).reduce((sum, s) => sum + (Number(s.final_deal_value) || 0), 0);
+    const totalLeads = totalLeadsRes.count ?? 0;
+    const wonCount = wonLeadsCountRes.count ?? 0;
+    const conversionRate = totalLeads > 0 ? Math.round((wonCount / totalLeads) * 1000) / 10 : 0;
 
-  return {
-    totalLeads,
-    newLeadsToday: newLeadsRes.count ?? 0,
-    qualifiedLeads: qualifiedRes.count ?? 0,
-    activeOpportunities: oppsRes.count ?? 0,
-    pipelineValue,
-    wonRevenue,
-    conversionRate,
-    overdueFollowUps: overdueRes.count ?? 0,
-    followUpsToday: todayFollowUpsRes.count ?? 0,
-  };
+    return {
+      totalLeads,
+      newLeadsToday: newLeadsRes.count ?? 0,
+      qualifiedLeads: qualifiedRes.count ?? 0,
+      activeOpportunities: oppsRes.count ?? 0,
+      pipelineValue,
+      wonRevenue,
+      conversionRate,
+      overdueFollowUps: overdueRes.count ?? 0,
+      followUpsToday: todayFollowUpsRes.count ?? 0,
+    };
+  } catch (err) {
+    console.error("Error in getDashboardKpis:", err);
+    return {
+      totalLeads: 0,
+      newLeadsToday: 0,
+      qualifiedLeads: 0,
+      activeOpportunities: 0,
+      pipelineValue: 0,
+      wonRevenue: 0,
+      conversionRate: 0,
+      overdueFollowUps: 0,
+      followUpsToday: 0,
+    };
+  }
 }
 
 const FUNNEL_KEYS = ["new", "contacted", "qualified", "meeting", "proposal", "negotiation", "won"];
@@ -143,20 +158,25 @@ export async function getFunnelData(profile?: Profile | null): Promise<FunnelSta
     });
   }
 
-  const supabase = await createClient();
-  const { data: stages } = await supabase.from("pipeline_stages").select("*").in("key", FUNNEL_KEYS).order("position");
-  const { data: leads } = await supabase.from("leads").select("stage_id, estimated_deal_value").eq("is_archived", false);
+  try {
+    const supabase = await createClient();
+    const { data: stages } = await supabase.from("pipeline_stages").select("*").in("key", FUNNEL_KEYS).order("position");
+    const { data: leads } = await supabase.from("leads").select("stage_id, estimated_deal_value").eq("is_archived", false);
 
-  return (stages ?? []).map((s) => {
-    const stageLeads = (leads ?? []).filter((l) => l.stage_id === s.id);
-    return {
-      key: s.key,
-      label: s.label,
-      color: s.color,
-      count: stageLeads.length,
-      value: stageLeads.reduce((sum, l) => sum + (l.estimated_deal_value ?? 0), 0),
-    };
-  });
+    return (stages ?? []).map((s) => {
+      const stageLeads = (leads ?? []).filter((l) => l.stage_id === s.id);
+      return {
+        key: s.key,
+        label: s.label,
+        color: s.color,
+        count: stageLeads.length,
+        value: stageLeads.reduce((sum, l) => sum + (l.estimated_deal_value ?? 0), 0),
+      };
+    });
+  } catch (err) {
+    console.error("Error in getFunnelData:", err);
+    return [];
+  }
 }
 
 export async function getRevenueTrend(profile?: Profile | null): Promise<{ month: string; revenue: number }[]> {
@@ -187,17 +207,25 @@ export async function getRevenueTrend(profile?: Profile | null): Promise<{ month
     return Array.from(buckets.entries()).map(([month, revenue]) => ({ month, revenue }));
   }
 
-  const supabase = await createClient();
-  const since = new Date(base);
-  since.setMonth(since.getMonth() - 5);
-  const { data } = await supabase.from("sales").select("amount, closed_at").gte("closed_at", since.toISOString().slice(0, 10));
+  try {
+    const supabase = await createClient();
+    const since = new Date(base);
+    since.setMonth(since.getMonth() - 5);
+    const { data } = await supabase
+      .from("sales_records")
+      .select("final_deal_value, closed_at")
+      .gte("closed_at", since.toISOString().slice(0, 10));
 
-  for (const row of data ?? []) {
-    const d = new Date(row.closed_at);
-    const key = d.toLocaleDateString("en-IN", { month: "short" });
-    if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + row.amount);
+    for (const row of data ?? []) {
+      const d = new Date(row.closed_at);
+      const key = d.toLocaleDateString("en-IN", { month: "short" });
+      if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + (Number(row.final_deal_value) || 0));
+    }
+    return Array.from(buckets.entries()).map(([month, revenue]) => ({ month, revenue }));
+  } catch (err) {
+    console.error("Error in getRevenueTrend:", err);
+    return Array.from(buckets.entries()).map(([month, revenue]) => ({ month, revenue }));
   }
-  return Array.from(buckets.entries()).map(([month, revenue]) => ({ month, revenue }));
 }
 
 export interface RecentActivityItem {
@@ -233,23 +261,28 @@ export async function getRecentActivity(limit = 8, profile?: Profile | null): Pr
     });
   }
 
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("lead_activities")
-    .select("id, type, summary, created_at, lead_id, actor:profiles!lead_activities_created_by_fkey(full_name)")
-    .order("created_at", { ascending: false })
-    .limit(limit);
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("lead_activities")
+      .select("id, type, summary, created_at, lead_id, actor:profiles!lead_activities_created_by_fkey(full_name)")
+      .order("created_at", { ascending: false })
+      .limit(limit);
 
-  return (data ?? []).map((d) => {
-    const actor = d.actor as unknown as { full_name: string } | { full_name: string }[] | null;
-    const actorName = Array.isArray(actor) ? actor[0]?.full_name : actor?.full_name;
-    return {
-      id: d.id,
-      type: d.type,
-      summary: d.summary,
-      created_at: d.created_at,
-      lead_id: d.lead_id,
-      actor_name: actorName ?? null,
-    };
-  });
+    return (data ?? []).map((d) => {
+      const actor = d.actor as unknown as { full_name: string } | { full_name: string }[] | null;
+      const actorName = Array.isArray(actor) ? actor[0]?.full_name : actor?.full_name;
+      return {
+        id: d.id,
+        type: d.type,
+        summary: d.summary,
+        created_at: d.created_at,
+        lead_id: d.lead_id,
+        actor_name: actorName ?? null,
+      };
+    });
+  } catch (err) {
+    console.error("Error in getRecentActivity:", err);
+    return [];
+  }
 }

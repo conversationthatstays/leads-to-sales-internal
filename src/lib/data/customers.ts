@@ -22,14 +22,19 @@ export async function getCustomers(search?: string): Promise<Customer[]> {
     return list.sort((a, b) => (b.total_revenue ?? 0) - (a.total_revenue ?? 0));
   }
 
-  const supabase = await createClient();
-  let query = supabase.from("customers").select("*, account_owner:profiles!customers_account_owner_id_fkey(id, full_name)");
-  if (search) {
-    const like = `%${search}%`;
-    query = query.or(`company_name.ilike.${like},primary_contact_name.ilike.${like},phone.ilike.${like},email.ilike.${like}`);
+  try {
+    const supabase = await createClient();
+    let query = supabase.from("customers").select("*, account_owner:profiles!customers_account_owner_id_fkey(id, full_name)");
+    if (search) {
+      const like = `%${search}%`;
+      query = query.or(`company_name.ilike.${like},primary_contact_name.ilike.${like},phone.ilike.${like},email.ilike.${like}`);
+    }
+    const { data } = await query.order("total_revenue", { ascending: false });
+    return (data as unknown as Customer[]) ?? [];
+  } catch (err) {
+    console.error("Error in getCustomers:", err);
+    return [];
   }
-  const { data } = await query.order("total_revenue", { ascending: false });
-  return (data as unknown as Customer[]) ?? [];
 }
 
 export async function getCustomerById(id: string): Promise<Customer | null> {
@@ -38,13 +43,18 @@ export async function getCustomerById(id: string): Promise<Customer | null> {
     return found ? hydrateCustomer(found) : null;
   }
 
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("customers")
-    .select("*, account_owner:profiles!customers_account_owner_id_fkey(id, full_name)")
-    .eq("id", id)
-    .maybeSingle();
-  return data as unknown as Customer | null;
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("customers")
+      .select("*, account_owner:profiles!customers_account_owner_id_fkey(id, full_name)")
+      .eq("id", id)
+      .maybeSingle();
+    return data as unknown as Customer | null;
+  } catch (err) {
+    console.error("Error in getCustomerById:", err);
+    return null;
+  }
 }
 
 export async function getCustomerLeads(customerId: string): Promise<Lead[]> {
@@ -58,9 +68,14 @@ export async function getCustomerLeads(customerId: string): Promise<Lead[]> {
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
   }
 
-  const supabase = await createClient();
-  const { data } = await supabase.from("leads").select("*, stage:pipeline_stages(label, color)").eq("customer_id", customerId).order("created_at", { ascending: false });
-  return (data as unknown as Lead[]) ?? [];
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase.from("leads").select("*, stage:pipeline_stages(label, color)").eq("customer_id", customerId).order("created_at", { ascending: false });
+    return (data as unknown as Lead[]) ?? [];
+  } catch (err) {
+    console.error("Error in getCustomerLeads:", err);
+    return [];
+  }
 }
 
 export async function getCustomerQuotations(customerId: string): Promise<Quotation[]> {
@@ -70,9 +85,14 @@ export async function getCustomerQuotations(customerId: string): Promise<Quotati
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
   }
 
-  const supabase = await createClient();
-  const { data } = await supabase.from("quotations").select("*").eq("customer_id", customerId).order("created_at", { ascending: false });
-  return (data as unknown as Quotation[]) ?? [];
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase.from("quotations").select("*").eq("customer_id", customerId).order("created_at", { ascending: false });
+    return (data as unknown as Quotation[]) ?? [];
+  } catch (err) {
+    console.error("Error in getCustomerQuotations:", err);
+    return [];
+  }
 }
 
 export async function getCustomerSales(customerId: string): Promise<SaleRecord[]> {
@@ -82,8 +102,23 @@ export async function getCustomerSales(customerId: string): Promise<SaleRecord[]
       .sort((a, b) => (b.closed_at ?? "").localeCompare(a.closed_at ?? ""));
   }
 
-  const supabase = await createClient();
-  const { data } = await supabase.from("sales").select("*").eq("customer_id", customerId).order("closed_at", { ascending: false });
-  return (data as unknown as SaleRecord[]) ?? [];
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("sales_records")
+      .select("*")
+      .eq("customer_id", customerId)
+      .order("closed_at", { ascending: false });
+
+    return ((data ?? []) as any[]).map((s) => ({
+      ...s,
+      amount: Number(s.final_deal_value ?? s.amount ?? 0),
+      salesperson_id: s.closed_by ?? s.salesperson_id ?? null,
+      notes: s.remarks ?? s.notes ?? null,
+    })) as SaleRecord[];
+  } catch (err) {
+    console.error("Error in getCustomerSales:", err);
+    return [];
+  }
 }
 
