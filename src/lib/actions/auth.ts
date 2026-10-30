@@ -1,6 +1,6 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { DEMO_COOKIE_NAME, DEMO_USER_COOKIE_NAME, DEMO_MODE, isDemoSession } from "@/lib/demo/mode";
@@ -36,7 +36,7 @@ export async function signInAction(
     const { error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
-      return { error: "Invalid email or password. Please try again." };
+      return { error: error.message || "Invalid email or password. Please try again." };
     }
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to connect to authentication server";
@@ -62,8 +62,47 @@ export async function signUpAction(
   }
 
   try {
-    const supabase = await createClient();
+    // 1. If admin client is available, create the user directly with email_confirm = true
+    const admin = createAdminClient();
+    if (admin) {
+      const { data: adminUser, error: adminError } = await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { full_name: fullName, role: "admin" },
+      });
 
+      if (adminError) {
+        // If user already exists, let them know
+        if (adminError.message.includes("already registered") || adminError.message.includes("already exists")) {
+          return { error: "An account with this email already exists. Please sign in." };
+        }
+        return { error: adminError.message };
+      }
+
+      // Upsert into profiles table
+      if (adminUser?.user) {
+        await admin.from("profiles").upsert({
+          id: adminUser.user.id,
+          full_name: fullName,
+          email,
+          role: "admin",
+          is_active: true,
+        });
+      }
+
+      // Sign the user in immediately so they don't even need to re-type
+      const supabase = await createClient();
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+      if (!signInError) {
+        redirect("/dashboard");
+      }
+
+      return { success: "Account created and verified! You can now sign in." };
+    }
+
+    // 2. Fallback to standard Supabase signUp if admin client is not configured
+    const supabase = await createClient();
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://leads-to-sales-livid.vercel.app";
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -82,12 +121,17 @@ export async function signUpAction(
       redirect("/dashboard");
     }
 
-    return { success: "Account created successfully! Check your inbox to confirm your email, then sign in." };
+    return { success: "Account created! If email confirmation is enabled, check your inbox or sign in directly." };
   } catch (err: unknown) {
+    // If it's a Next.js redirect exception, re-throw it so navigation succeeds
+    if (err && typeof err === "object" && "digest" in err && typeof (err as any).digest === "string" && (err as any).digest.startsWith("NEXT_REDIRECT")) {
+      throw err;
+    }
     const msg = err instanceof Error ? err.message : "Registration failed";
     return { error: msg };
   }
 }
+
 
 
 export async function forgotPasswordAction(
