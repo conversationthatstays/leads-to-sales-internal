@@ -1,36 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { DEMO_MODE, DEMO_COOKIE_NAME, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
+
 
 const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password", "/reset-password", "/auth"];
 
 export async function updateSession(request: NextRequest) {
-  const isDemo = DEMO_MODE || request.cookies.get(DEMO_COOKIE_NAME)?.value === "true";
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => path.startsWith(p));
 
-  if (isDemo) {
-    const demoUserId = request.cookies.get(DEMO_USER_COOKIE_NAME)?.value;
-    const isAuthenticated = Boolean(demoUserId);
-
-    // Root path redirect
-    if (path === "/") {
-      const url = request.nextUrl.clone();
-      url.pathname = isAuthenticated ? "/dashboard" : "/login";
-      return NextResponse.redirect(url);
-    }
-
-
-    // Unauthenticated user trying to access protected route -> redirect to /login
-    if (!isAuthenticated && !isPublic) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/login";
-      url.searchParams.set("redirect", path);
-      return NextResponse.redirect(url);
-    }
-
-    return NextResponse.next({ request });
-  }
 
   let supabaseResponse = NextResponse.next({ request });
 

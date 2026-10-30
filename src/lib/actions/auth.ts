@@ -30,44 +30,9 @@ export async function signInAction(
     return { error: "Password must be at least 4 characters." };
   }
 
-  // If in demo session or DEMO_MODE, authenticate in-memory
-  if (await isDemoSession()) {
-    const cookieStore = await cookies();
-    
-    // Look up existing profile by email or alias
-    let matchedProfile = demoProfiles.find(
-      (p) => p.email.toLowerCase() === email || (email === "demo@pipelineos.app" && p.role === "admin")
-    );
-
-    // If custom email entered, create a profile for them so admin profile is preserved
-    if (!matchedProfile) {
-      const namePart = email.split("@")[0].replace(/[._]/g, " ");
-      const formattedName = namePart.charAt(0).toUpperCase() + namePart.slice(1);
-      const newProfile = {
-        id: crypto.randomUUID(),
-        full_name: formattedName,
-        email,
-        phone: null,
-        avatar_url: null,
-        role: "sales_executive" as const,
-        manager_id: demoProfiles.find((p) => p.role === "sales_manager")?.id ?? null,
-        is_active: true,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      demoProfiles.push(newProfile);
-      matchedProfile = newProfile;
-    }
-
-    const userId = matchedProfile.id;
-
-    cookieStore.set(DEMO_COOKIE_NAME, "true", { path: "/", maxAge: 60 * 60 * 24 * 7, sameSite: "lax" });
-    cookieStore.set(DEMO_USER_COOKIE_NAME, userId, { path: "/", maxAge: 60 * 60 * 24 * 7, sameSite: "lax" });
-    redirect(targetRedirect);
-  }
-
   try {
     const supabase = await createClient();
+
     const { error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
@@ -96,33 +61,9 @@ export async function signUpAction(
     return { error: "Password must be at least 8 characters." };
   }
 
-  // If in preview/demo mode, register user and establish session
-  if (await isDemoSession()) {
-    const cookieStore = await cookies();
-    const existing = demoProfiles.find((p) => p.email.toLowerCase() === email);
-    if (existing) {
-      return { error: "An account with this email already exists." };
-    }
-    const newProfile = {
-      id: crypto.randomUUID(),
-      full_name: fullName,
-      email,
-      phone: null,
-      avatar_url: null,
-      role: "admin" as const,
-      manager_id: null,
-      is_active: true,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-    demoProfiles.push(newProfile);
-    cookieStore.set(DEMO_COOKIE_NAME, "true", { path: "/", maxAge: 60 * 60 * 24 * 7, sameSite: "lax" });
-    cookieStore.set(DEMO_USER_COOKIE_NAME, newProfile.id, { path: "/", maxAge: 60 * 60 * 24 * 7, sameSite: "lax" });
-    redirect("/dashboard");
-  }
-
   try {
     const supabase = await createClient();
+
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://leads-to-sales-livid.vercel.app";
     const { data, error } = await supabase.auth.signUp({
       email,
