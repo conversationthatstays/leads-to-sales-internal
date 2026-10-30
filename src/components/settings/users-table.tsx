@@ -66,6 +66,8 @@ export function UsersTable({ users }: { users: Profile[] }) {
     const email = String(formData.get("email") ?? "").trim();
     const managerId = inviteRole === "sales_executive" && inviteManagerId !== "none" ? inviteManagerId : null;
 
+    const password = String(formData.get("password") ?? "").trim() || "Welcome@123";
+
     if (!fullName || !email) {
       toast.error("Please provide both name and email");
       return;
@@ -77,15 +79,17 @@ export function UsersTable({ users }: { users: Profile[] }) {
         email,
         role: inviteRole,
         manager_id: managerId,
+        password,
       });
 
       if (result.error) {
         toast.error(result.error);
       } else {
-        toast.success(`User invited: ${fullName} (${email})`);
+        toast.success(`User invited: ${fullName} (${email}) with password: ${password}`);
         setInviteOpen(false);
       }
     });
+
   }
 
   async function handleReassignSubmit() {
@@ -133,6 +137,21 @@ export function UsersTable({ users }: { users: Profile[] }) {
                 <Label htmlFor="invite-email">Corporate Email</Label>
                 <Input id="invite-email" name="email" type="email" placeholder="vikram@company.com" required />
               </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="invite-password">Initial Temporary Password</Label>
+                  <span className="text-[11px] text-muted-foreground">Default: Welcome@123</span>
+                </div>
+                <Input
+                  id="invite-password"
+                  name="password"
+                  type="text"
+                  placeholder="Welcome@123"
+                  defaultValue="Welcome@123"
+                  minLength={6}
+                />
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>Role</Label>
@@ -161,6 +180,7 @@ export function UsersTable({ users }: { users: Profile[] }) {
                   </div>
                 )}
               </div>
+
 
               <DialogFooter className="pt-2">
                 <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>Cancel</Button>

@@ -89,9 +89,11 @@ export async function inviteUserAction(input: {
   full_name: string;
   role: AppRole;
   manager_id?: string | null;
+  password?: string | null;
 }) {
   const email = input.email.trim().toLowerCase();
   const fullName = input.full_name.trim();
+  const initialPassword = input.password?.trim() || "Welcome@123";
 
   if (!email || !fullName) {
     return { error: "Name and email are required" };
@@ -134,15 +136,17 @@ export async function inviteUserAction(input: {
         return { error: "A user with this email already exists" };
       }
 
-      // Create user via Admin API to generate valid auth.users entry
+      // Create user via Admin API with a confirmed email and known initial password
       const { data: authUser, error: authError } = await admin.auth.admin.createUser({
         email,
+        password: initialPassword,
         email_confirm: true,
         user_metadata: {
           full_name: fullName,
           role: input.role,
         },
       });
+
 
       if (authError) {
         // Fallback: check if user already existed in auth.users
