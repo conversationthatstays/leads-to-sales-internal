@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getLeadById, getLeadActivities, getLeadNotes } from "@/lib/data/leads";
-import { getPipelineStages, getProfiles } from "@/lib/data/reference";
+import { getPipelineStages, getProfiles, getLeadSources, getProducts } from "@/lib/data/reference";
 import { getCurrentProfile } from "@/lib/data/current-user";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -16,21 +16,27 @@ import { formatDate, formatDateTime, formatInrFull, initials } from "@/lib/forma
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ArrowLeft, Phone, Mail, MapPin, Building2, Briefcase } from "lucide-react";
 import { ConvertToOpportunityButton } from "@/components/leads/convert-to-opportunity-button";
+import { EditLeadDialog } from "@/components/leads/edit-lead-dialog";
+import { DeleteLeadDialog } from "@/components/leads/delete-lead-dialog";
 
 export const dynamic = "force-dynamic";
 
 export default async function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [lead, activities, notes, stages, profiles, { userId }] = await Promise.all([
+  const [lead, activities, notes, stages, profiles, sources, products, { userId, profile }] = await Promise.all([
     getLeadById(id),
     getLeadActivities(id),
     getLeadNotes(id),
     getPipelineStages(),
     getProfiles(),
+    getLeadSources(),
+    getProducts(),
     getCurrentProfile(),
   ]);
 
   if (!lead) notFound();
+
+  const isAdmin = profile?.role === "admin";
 
   return (
     <div className="mx-auto max-w-[1400px] px-4 sm:px-6 py-6 space-y-5">
@@ -59,6 +65,15 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
           <ReassignDialog leadId={lead.id} profiles={profiles} />
           <ScheduleFollowUpDialog leadId={lead.id} ownerId={lead.assigned_to ?? userId} defaultPriority={lead.priority} />
           <ConvertToOpportunityButton leadId={lead.id} />
+          <EditLeadDialog lead={lead} sources={sources} products={products} profiles={profiles} />
+          {isAdmin && (
+            <DeleteLeadDialog
+              leadId={lead.id}
+              leadName={lead.customer_name}
+              leadCode={lead.lead_code}
+              redirectOnDelete={true}
+            />
+          )}
         </div>
       </div>
 

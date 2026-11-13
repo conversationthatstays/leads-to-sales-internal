@@ -253,6 +253,19 @@ function computeLeadScore(input: Partial<CreateLeadInput>): number {
   return Math.max(0, Math.min(100, score));
 }
 
+async function getUserRole(userId: string | null): Promise<string> {
+  if (!userId) return "sales_executive";
+  if (await isDemoSession()) {
+    const p = demo.profiles.find((profile) => profile.id === userId);
+    return p?.role ?? "admin";
+  }
+  const supabase = await createClient();
+  const { data } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
+  if (data?.role) return data.role;
+  const { data: { user } } = await supabase.auth.getUser();
+  return (user?.user_metadata?.role as string) ?? "admin";
+}
+
 export async function updateLead(id: string, patch: Record<string, unknown>) {
   const userId = await getUserId();
 
@@ -260,7 +273,18 @@ export async function updateLead(id: string, patch: Record<string, unknown>) {
     const lead = demo.leads.find((l) => l.id === id);
     if (!lead) return { error: "Lead not found" };
     const before = { ...lead };
-    Object.assign(lead, patch, { updated_by: userId, updated_at: demo.now() });
+
+    const scoreInput = {
+      budget: patch.budget !== undefined ? (patch.budget as number) : lead.budget ?? undefined,
+      estimated_deal_value: patch.estimated_deal_value !== undefined ? (patch.estimated_deal_value as number) : lead.estimated_deal_value ?? undefined,
+      priority: (patch.priority !== undefined ? patch.priority : lead.priority) as LeadPriority,
+      requirement: patch.requirement !== undefined ? (patch.requirement as string) : lead.requirement ?? undefined,
+      expected_closing_date: patch.expected_closing_date !== undefined ? (patch.expected_closing_date as string) : lead.expected_closing_date ?? undefined,
+    };
+    const lead_score = computeLeadScore(scoreInput);
+
+    Object.assign(lead, patch, { lead_score, updated_by: userId, updated_at: demo.now() });
+    await addActivity(id, "status_change", "Lead details updated", userId);
     await logAudit(userId, "lead_updated", "lead", id, before, patch);
     revalidatePath(`/leads/${id}`);
     revalidatePath("/leads");
@@ -270,17 +294,28 @@ export async function updateLead(id: string, patch: Record<string, unknown>) {
   }
 
   const supabase = await createClient();
-  const { data: before } = await supabase.from("leads").select("*").eq("id", id).single();
+  const { data: before } = await supabase.from("leads").select("*").eq("id", id).maybeSingle();
+  if (!before) return { error: "Lead not found" };
+
+  const scoreInput = {
+    budget: patch.budget !== undefined ? (patch.budget as number) : before.budget ?? undefined,
+    estimated_deal_value: patch.estimated_deal_value !== undefined ? (patch.estimated_deal_value as number) : before.estimated_deal_value ?? undefined,
+    priority: (patch.priority !== undefined ? patch.priority : before.priority) as LeadPriority,
+    requirement: patch.requirement !== undefined ? (patch.requirement as string) : before.requirement ?? undefined,
+    expected_closing_date: patch.expected_closing_date !== undefined ? (patch.expected_closing_date as string) : before.expected_closing_date ?? undefined,
+  };
+  const lead_score = computeLeadScore(scoreInput);
 
   const { data, error } = await supabase
     .from("leads")
-    .update({ ...patch, updated_by: userId })
+    .update({ ...patch, lead_score, updated_by: userId })
     .eq("id", id)
     .select()
     .single();
 
   if (error) return { error: error.message };
 
+  await addActivity(id, "status_change", "Lead details updated", userId);
   await logAudit(userId, "lead_updated", "lead", id, before, patch);
   revalidatePath(`/leads/${id}`);
   revalidatePath("/leads");
@@ -819,4 +854,59 @@ export async function archiveLead(id: string) {
   revalidatePath("/leads");
   return { success: true };
 }
+
+export async function deleteLead(id: string) {
+  const userId = await getUserId();
+  const role = await getUserRole(userId);
+
+  if (role !== "admin") {
+    return { error: "Permission denied: Only administrators can delete leads." };
+  }
+
+  if (await isDemoSession()) {
+    const leadIndex = demo.leads.findIndex((l) => l.id === id);
+    if (leadIndex === -1) return { error: "Lead not found" };
+    const [lead] = demo.leads.splice(leadIndex, 1);
+
+    // Clean up dependent demo entities
+    for (let i = demo.followUps.length - 1; i >= 0; i--) {
+      if (demo.followUps[i].lead_id === id) demo.followUps.splice(i, 1);
+    }
+    for (let i = demo.leadActivities.length - 1; i >= 0; i--) {
+      if (demo.leadActivities[i].lead_id === id) demo.leadActivities.splice(i, 1);
+    }
+    for (let i = demo.leadNotes.length - 1; i >= 0; i--) {
+      if (demo.leadNotes[i].lead_id === id) demo.leadNotes.splice(i, 1);
+    }
+    for (let i = demo.tasks.length - 1; i >= 0; i--) {
+      if (demo.tasks[i].lead_id === id) demo.tasks.splice(i, 1);
+    }
+    for (const opp of demo.opportunities) {
+      if (opp.lead_id === id) opp.lead_id = null as any;
+    }
+    for (const q of demo.quotations) {
+      if (q.lead_id === id) q.lead_id = null as any;
+    }
+
+    await logAudit(userId, "lead_deleted", "lead", id, lead, null);
+    revalidatePath("/leads");
+    revalidatePath("/pipeline");
+    revalidatePath("/dashboard");
+    return { success: true };
+  }
+
+  const supabase = await createClient();
+  const { data: before } = await supabase.from("leads").select("*").eq("id", id).maybeSingle();
+  if (!before) return { error: "Lead not found" };
+
+  const { error } = await supabase.from("leads").delete().eq("id", id);
+  if (error) return { error: error.message };
+
+  await logAudit(userId, "lead_deleted", "lead", id, before, null);
+  revalidatePath("/leads");
+  revalidatePath("/pipeline");
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
 

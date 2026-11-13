@@ -1,5 +1,6 @@
 import { getLeads } from "@/lib/data/leads";
-import { getLeadSources, getPipelineStages, getProfiles } from "@/lib/data/reference";
+import { getLeadSources, getPipelineStages, getProfiles, getProducts } from "@/lib/data/reference";
+import { getCurrentProfile } from "@/lib/data/current-user";
 import { LeadsToolbar } from "@/components/leads/leads-toolbar";
 import { LeadsTable } from "@/components/leads/leads-table";
 import { PaginationBar } from "@/components/shared/pagination-bar";
@@ -14,7 +15,15 @@ export default async function LeadsPage({
   const params = await searchParams;
   const page = Number(params.page ?? "1") || 1;
 
-  const [sources, stages, profiles] = await Promise.all([getLeadSources(), getPipelineStages(), getProfiles()]);
+  const [sources, stages, profiles, products, { profile }] = await Promise.all([
+    getLeadSources(),
+    getPipelineStages(),
+    getProfiles(),
+    getProducts(),
+    getCurrentProfile(),
+  ]);
+
+  const isAdmin = profile?.role === "admin";
 
   const { leads, total } = await getLeads(
     {
@@ -38,7 +47,13 @@ export default async function LeadsPage({
       </div>
 
       <LeadsToolbar sources={sources} stages={stages} profiles={profiles} />
-      <LeadsTable leads={leads} />
+      <LeadsTable
+        leads={leads}
+        sources={sources}
+        products={products}
+        profiles={profiles}
+        isAdmin={isAdmin}
+      />
       <PaginationBar page={page} pageSize={25} total={total} />
     </div>
   );
