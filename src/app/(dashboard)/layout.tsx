@@ -6,7 +6,6 @@ import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { MobileBottomNav } from "@/components/layout/mobile-nav";
 import { Topbar } from "@/components/layout/topbar";
 import { QuickAddDialog } from "@/components/layout/quick-add-dialog";
-import { AmbientCanvas } from "@/components/3d/ambient-canvas";
 import type { AppNotification } from "@/types/database";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -26,7 +25,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <div className="relative flex h-screen overflow-hidden bg-background">
-      <AmbientCanvas />
       <SidebarNav unreadCount={unreadCount} />
       <div className="relative z-10 flex flex-1 flex-col min-w-0">
         <Topbar
