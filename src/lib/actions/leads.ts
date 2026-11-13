@@ -263,7 +263,9 @@ async function getUserRole(userId: string | null): Promise<string> {
   const { data } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
   if (data?.role) return data.role;
   const { data: { user } } = await supabase.auth.getUser();
-  return (user?.user_metadata?.role as string) ?? "admin";
+  if (user?.user_metadata?.role) return user.user_metadata.role;
+  if (user?.email?.toLowerCase().includes("admin")) return "admin";
+  return "sales_executive";
 }
 
 export async function updateLead(id: string, patch: Record<string, unknown>) {

@@ -62,6 +62,8 @@ export async function signUpAction(
   }
 
   try {
+    const defaultRole = email.toLowerCase().includes("admin") ? "admin" : "sales_executive";
+
     // 1. If admin client is available, create the user directly with email_confirm = true
     const admin = createAdminClient();
     if (admin) {
@@ -69,7 +71,7 @@ export async function signUpAction(
         email,
         password,
         email_confirm: true,
-        user_metadata: { full_name: fullName, role: "admin" },
+        user_metadata: { full_name: fullName, role: defaultRole },
       });
 
       if (adminError) {
@@ -86,7 +88,7 @@ export async function signUpAction(
           id: adminUser.user.id,
           full_name: fullName,
           email,
-          role: "admin",
+          role: defaultRole,
           is_active: true,
         });
       }
@@ -108,7 +110,7 @@ export async function signUpAction(
       email,
       password,
       options: {
-        data: { full_name: fullName, role: "admin" },
+        data: { full_name: fullName, role: defaultRole },
         emailRedirectTo: `${siteUrl}/dashboard`,
       },
     });
