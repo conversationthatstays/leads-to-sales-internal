@@ -40,29 +40,27 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  let user = null;
-  try {
-    const authResult = await supabase.auth.getUser();
-    user = authResult.data.user;
-  } catch {
-    user = null;
-  }
+  const hasAuthCookie = request.cookies.getAll().some(
+    (c) => c.name.includes("-auth-token") && c.value && c.value.length > 20
+  );
 
   // Root path handling
   if (path === "/") {
     const url = request.nextUrl.clone();
-    url.pathname = user ? "/dashboard" : "/login";
+    url.pathname = hasAuthCookie ? "/dashboard" : "/login";
     return NextResponse.redirect(url);
   }
 
-  // Unauthenticated user attempting to access protected route
-  if (!user && !isPublic) {
+  // Fast-path: Unauthenticated user attempting to access protected route without any auth token
+  if (!hasAuthCookie && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.searchParams.set("redirect", path);
     return NextResponse.redirect(url);
   }
 
+  // If user has auth token or route is public, return immediately.
+  // Protected Server Components (getCurrentProfile) will verify user token.
   return supabaseResponse;
 }
 

@@ -1,8 +1,9 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/types/database";
 import { redirect } from "next/navigation";
 
-export async function getCurrentProfile(): Promise<{ userId: string; email: string; profile: Profile | null }> {
+export const getCurrentProfile = cache(async (): Promise<{ userId: string; email: string; profile: Profile | null }> => {
 
 
   const supabase = await createClient();
@@ -33,4 +34,4 @@ export async function getCurrentProfile(): Promise<{ userId: string; email: stri
   }
 
   return { userId: user.id, email: user.email ?? "", profile: userProfile };
-}
+});

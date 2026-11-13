@@ -1,11 +1,13 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { Lead, PipelineStage } from "@/types/database";
 import { isDemoSession } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
+import { getPipelineStages } from "@/lib/data/reference";
 
-export async function getPipelineBoard(): Promise<{ stages: PipelineStage[]; leadsByStage: Record<string, Lead[]> }> {
+export const getPipelineBoard = cache(async (): Promise<{ stages: PipelineStage[]; leadsByStage: Record<string, Lead[]> }> => {
   if (await isDemoSession()) {
-    const stages = [...demo.pipelineStages].sort((a, b) => a.position - b.position);
+    const stages = await getPipelineStages();
     const leads = demo.allLeadsHydrated();
     const leadsByStage: Record<string, Lead[]> = {};
     for (const s of stages) leadsByStage[s.id] = [];
@@ -14,24 +16,20 @@ export async function getPipelineBoard(): Promise<{ stages: PipelineStage[]; lea
   }
 
   try {
-    const supabase = await createClient();
-
-    const [{ data: dbStages }, { data: leads }] = await Promise.all([
-      supabase.from("pipeline_stages").select("*").eq("is_active", true).order("position"),
-      supabase
-        .from("leads")
-        .select(`
-          *,
-          assigned_profile:profiles!leads_assigned_to_fkey(id, full_name, avatar_url),
-          stage:pipeline_stages(id, key, label, color, is_won, is_lost)
-        `)
-        .eq("is_archived", false)
-        .order("created_at", { ascending: false }),
+    const [stages, supabase] = await Promise.all([
+      getPipelineStages(),
+      createClient(),
     ]);
 
-    const stages = (dbStages && dbStages.length > 0)
-      ? (dbStages as PipelineStage[])
-      : ([...demo.pipelineStages].sort((a, b) => a.position - b.position) as PipelineStage[]);
+    const { data: leads } = await supabase
+      .from("leads")
+      .select(`
+        *,
+        assigned_profile:profiles!leads_assigned_to_fkey(id, full_name, avatar_url),
+        stage:pipeline_stages(id, key, label, color, is_won, is_lost)
+      `)
+      .eq("is_archived", false)
+      .order("created_at", { ascending: false });
 
     const leadsByStage: Record<string, Lead[]> = {};
     for (const s of stages) leadsByStage[s.id] = [];
@@ -47,4 +45,4 @@ export async function getPipelineBoard(): Promise<{ stages: PipelineStage[]; lea
     for (const s of stages) leadsByStage[s.id] = [];
     return { stages, leadsByStage };
   }
-}
+});

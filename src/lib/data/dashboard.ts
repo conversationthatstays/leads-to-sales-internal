@@ -1,7 +1,9 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { isDemoSession } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 import type { Profile } from "@/types/database";
+import { getPipelineStages } from "@/lib/data/reference";
 
 export interface DashboardKpis {
   totalLeads: number;
@@ -23,7 +25,7 @@ export interface FunnelStageData {
   value: number;
 }
 
-export async function getDashboardKpis(profile?: Profile | null): Promise<DashboardKpis> {
+export const getDashboardKpis = cache(async (profile?: Profile | null): Promise<DashboardKpis> => {
   if (await isDemoSession()) {
     let leads = demo.allLeadsHydrated();
     let sales = demo.sales;
@@ -131,13 +133,14 @@ export async function getDashboardKpis(profile?: Profile | null): Promise<Dashbo
       followUpsToday: 0,
     };
   }
-}
+});
 
 const FUNNEL_KEYS = ["new", "contacted", "qualified", "meeting", "proposal", "negotiation", "won"];
 
-export async function getFunnelData(profile?: Profile | null): Promise<FunnelStageData[]> {
+export const getFunnelData = cache(async (profile?: Profile | null): Promise<FunnelStageData[]> => {
   if (await isDemoSession()) {
-    const stages = demo.pipelineStages.filter((s) => FUNNEL_KEYS.includes(s.key)).sort((a, b) => a.position - b.position);
+    const allStages = await getPipelineStages();
+    const stages = allStages.filter((s) => FUNNEL_KEYS.includes(s.key));
     let leads = demo.allLeadsHydrated();
     if (profile?.role === "sales_executive") {
       leads = leads.filter((l) => l.assigned_to === profile.id || l.created_by === profile.id);
@@ -159,8 +162,12 @@ export async function getFunnelData(profile?: Profile | null): Promise<FunnelSta
   }
 
   try {
-    const supabase = await createClient();
-    const { data: stages } = await supabase.from("pipeline_stages").select("*").in("key", FUNNEL_KEYS).order("position");
+    const [allStages, supabase] = await Promise.all([
+      getPipelineStages(),
+      createClient(),
+    ]);
+
+    const stages = allStages.filter((s) => FUNNEL_KEYS.includes(s.key));
     const { data: leads } = await supabase.from("leads").select("stage_id, estimated_deal_value").eq("is_archived", false);
 
     return (stages ?? []).map((s) => {
@@ -177,9 +184,9 @@ export async function getFunnelData(profile?: Profile | null): Promise<FunnelSta
     console.error("Error in getFunnelData:", err);
     return [];
   }
-}
+});
 
-export async function getRevenueTrend(profile?: Profile | null): Promise<{ month: string; revenue: number }[]> {
+export const getRevenueTrend = cache(async (profile?: Profile | null): Promise<{ month: string; revenue: number }[]> => {
   const base = new Date();
   base.setDate(1);
   const buckets = new Map<string, number>();
@@ -226,7 +233,7 @@ export async function getRevenueTrend(profile?: Profile | null): Promise<{ month
     console.error("Error in getRevenueTrend:", err);
     return Array.from(buckets.entries()).map(([month, revenue]) => ({ month, revenue }));
   }
-}
+});
 
 export interface RecentActivityItem {
   id: string;
@@ -237,7 +244,7 @@ export interface RecentActivityItem {
   actor_name: string | null;
 }
 
-export async function getRecentActivity(limit = 8, profile?: Profile | null): Promise<RecentActivityItem[]> {
+export const getRecentActivity = cache(async (limit = 8, profile?: Profile | null): Promise<RecentActivityItem[]> => {
   if (await isDemoSession()) {
     let activities = demo.leadActivities;
     if (profile?.role === "sales_executive") {
@@ -285,4 +292,4 @@ export async function getRecentActivity(limit = 8, profile?: Profile | null): Pr
     console.error("Error in getRecentActivity:", err);
     return [];
   }
-}
+});
