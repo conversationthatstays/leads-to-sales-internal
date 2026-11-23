@@ -135,7 +135,7 @@ export async function inviteUserAction(input: {
     demo.profiles.push(newProfile);
 
     // Send email notification saying user is added
-    await sendUserAddedEmail({
+    const emailResult = await sendUserAddedEmail({
       email,
       fullName,
       role: input.role,
@@ -144,7 +144,7 @@ export async function inviteUserAction(input: {
     });
 
     revalidatePath("/settings");
-    return { success: true, profile: newProfile };
+    return { success: true, profile: newProfile, emailResult };
   }
 
   // 2. Production Supabase Mode
@@ -187,7 +187,7 @@ export async function inviteUserAction(input: {
           });
 
           // Send email notification saying user is added
-          await sendUserAddedEmail({
+          const emailResult = await sendUserAddedEmail({
             email,
             fullName,
             role: input.role,
@@ -196,7 +196,7 @@ export async function inviteUserAction(input: {
           });
 
           revalidatePath("/settings");
-          return { success: true };
+          return { success: true, emailResult };
         }
         return { error: authError.message };
       }
@@ -213,7 +213,7 @@ export async function inviteUserAction(input: {
       }
 
       // Send email notification saying user is added
-      await sendUserAddedEmail({
+      const emailResult = await sendUserAddedEmail({
         email,
         fullName,
         role: input.role,
@@ -222,7 +222,7 @@ export async function inviteUserAction(input: {
       });
 
       revalidatePath("/settings");
-      return { success: true };
+      return { success: true, emailResult };
     }
 
     // Standard client attempt
@@ -250,7 +250,7 @@ export async function inviteUserAction(input: {
     }
 
     // Send email notification saying user is added
-    await sendUserAddedEmail({
+    const emailResult = await sendUserAddedEmail({
       email,
       fullName,
       role: input.role,
@@ -259,7 +259,7 @@ export async function inviteUserAction(input: {
     });
 
     revalidatePath("/settings");
-    return { success: true };
+    return { success: true, emailResult };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to invite user";
     return { error: msg };

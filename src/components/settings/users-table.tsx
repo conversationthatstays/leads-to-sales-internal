@@ -85,10 +85,33 @@ export function UsersTable({ users }: { users: Profile[] }) {
       if (result.error) {
         toast.error(result.error);
       } else {
-        toast.success(`User added: ${fullName} (${email})`, {
-          description: `An official welcome email with login details was dispatched to ${email}.`,
-          duration: 6000,
-        });
+        const emailRes = (result as { emailResult?: { success: boolean; provider: string; error?: string } }).emailResult;
+        if (emailRes?.provider === "resend" && emailRes.success) {
+          toast.success(`User added & Welcome email sent!`, {
+            description: `Live email delivered to ${email} via Resend.`,
+            duration: 6000,
+          });
+        } else if (emailRes?.provider === "smtp" && emailRes.success) {
+          toast.success(`User added & Welcome email sent!`, {
+            description: `Live email delivered to ${email} via SMTP.`,
+            duration: 6000,
+          });
+        } else if (emailRes?.error) {
+          toast.warning(`User created, but email could not be sent:`, {
+            description: `${emailRes.error}`,
+            duration: 10000,
+          });
+        } else if (emailRes?.provider === "console") {
+          toast.info(`User added: ${fullName}`, {
+            description: `Account created. RESEND_API_KEY was not active in this deployment. Please click "Redeploy" in Vercel to activate newly added keys.`,
+            duration: 8000,
+          });
+        } else {
+          toast.success(`User added: ${fullName} (${email})`, {
+            description: `Account created successfully.`,
+            duration: 6000,
+          });
+        }
         setInviteOpen(false);
       }
     });

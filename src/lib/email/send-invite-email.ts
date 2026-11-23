@@ -193,10 +193,13 @@ Pipeline OS Sales Execution Platform
         console.log(`[Email] Sent welcome email via Resend to ${email} (ID: ${resData.id})`);
         return { success: true, provider: "resend", messageId: resData.id };
       } else {
+        const errorMsg = resData?.message || (typeof resData === "object" ? JSON.stringify(resData) : String(resData));
         console.warn(`[Email] Resend API error:`, resData);
+        return { success: false, provider: "resend", error: errorMsg };
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(`[Email] Failed to send via Resend:`, err);
+      return { success: false, provider: "resend", error: err?.message || "Failed to reach Resend API" };
     }
   }
 
@@ -229,8 +232,9 @@ Pipeline OS Sales Execution Platform
 
       console.log(`[Email] Sent welcome email via SMTP to ${email} (MessageId: ${info.messageId})`);
       return { success: true, provider: "smtp", messageId: info.messageId };
-    } catch (err) {
+    } catch (err: any) {
       console.error(`[Email] Failed to send via SMTP:`, err);
+      return { success: false, provider: "smtp", error: err?.message || "Failed to deliver via SMTP" };
     }
   }
 
