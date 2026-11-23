@@ -1,6 +1,8 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { LOST_CATEGORIES, lostCategoryLabel } from "@/lib/constants";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,13 +16,19 @@ export function MarkLostDialog({
   leadId, lostStageId, open, onOpenChange,
 }: { leadId: string; lostStageId: string; open: boolean; onOpenChange: (o: boolean) => void }) {
   const [pending, startTransition] = useTransition();
+  const [category, setCategory] = useState<string>("");
 
   function handleSubmit(formData: FormData) {
+    if (!category) {
+      toast.error("Pick the main reason this lead was lost");
+      return;
+    }
     startTransition(async () => {
       const result = await markLeadLost(
         leadId,
         {
-          reason: String(formData.get("reason") ?? ""),
+          category,
+          reason: String(formData.get("reason") ?? "") || lostCategoryLabel(category),
           competitor: String(formData.get("competitor") ?? "") || undefined,
           futureFollowUpDate: String(formData.get("futureFollowUpDate") ?? "") || undefined,
           notes: String(formData.get("notes") ?? "") || undefined,
@@ -44,8 +52,19 @@ export function MarkLostDialog({
         </DialogHeader>
         <form action={handleSubmit} className="space-y-3">
           <div className="space-y-1.5">
-            <Label>Lost reason</Label>
-            <Input name="reason" required placeholder="e.g. Price too high, chose competitor" />
+            <Label>Main reason</Label>
+            <Select value={category} onValueChange={(v) => setCategory(v ?? "")}>
+              <SelectTrigger className="w-full"><SelectValue placeholder="Why did we lose this lead?" /></SelectTrigger>
+              <SelectContent>
+                {LOST_CATEGORIES.map((c) => (
+                  <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>What happened? (optional)</Label>
+            <Input name="reason" placeholder="e.g. Quoted ₹4.2L, they had a ₹3.5L offer" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">

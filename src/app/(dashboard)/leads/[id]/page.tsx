@@ -12,6 +12,7 @@ import { ScheduleFollowUpDialog } from "@/components/leads/schedule-followup-dia
 import { LeadNotesPanel } from "@/components/leads/lead-notes-panel";
 import { ActivityTimeline } from "@/components/leads/activity-timeline";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { lostCategoryLabel } from "@/lib/constants";
 import { formatDate, formatDateTime, formatInrFull, initials } from "@/lib/format";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ArrowLeft, Phone, Mail, MapPin, Building2, Briefcase } from "lucide-react";
@@ -119,6 +120,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                 <Card className="mt-4 border-danger/30">
                   <CardHeader><CardTitle className="text-base text-danger">Lost Deal Details</CardTitle></CardHeader>
                   <CardContent className="grid grid-cols-2 gap-4">
+                    <InfoField label="Lost category" value={lostCategoryLabel(lead.lost_category)} />
                     <InfoField label="Lost reason" value={lead.lost_reason ?? "—"} />
                     <InfoField label="Competitor" value={lead.lost_competitor ?? "—"} />
                   </CardContent>

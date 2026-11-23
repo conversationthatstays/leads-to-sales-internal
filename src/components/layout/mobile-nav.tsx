@@ -7,13 +7,13 @@ import { LayoutDashboard, Users, Kanban, PhoneCall, Menu } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import { NAV_ITEMS } from "@/lib/constants";
 import {
-  Target, FileText, Building2, ListChecks, BarChart3, UsersRound, Bell, Settings, TrendingUp,
+  Target, FileText, Building2, ListChecks, BarChart3, UsersRound, Bell, Settings, TrendingUp, XCircle,
 } from "lucide-react";
 import { useState } from "react";
 
 const ICONS = {
   LayoutDashboard, Users, Kanban, PhoneCall, Target, FileText,
-  Building2, ListChecks, BarChart3, UsersRound, Bell, Settings,
+  Building2, ListChecks, BarChart3, UsersRound, Bell, Settings, XCircle,
 } as const;
 
 const PRIMARY = ["/dashboard", "/leads", "/pipeline", "/follow-ups"] as const;

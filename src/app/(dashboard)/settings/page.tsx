@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { UsersTable } from "@/components/settings/users-table";
+import { GroupsManager } from "@/components/settings/groups-manager";
+import { getGroups } from "@/lib/data/groups";
 import { SimpleListManager } from "@/components/settings/simple-list-manager";
 import { createLeadSource } from "@/lib/actions/settings";
 import { formatDateTime } from "@/lib/format";
@@ -18,12 +20,13 @@ export default async function SettingsPage() {
   const { profile, email } = await getCurrentProfile();
   const isAdmin = profile?.role === "admin";
 
-  const [sources, stages, products, users, auditLogs] = await Promise.all([
+  const [sources, stages, products, users, auditLogs, groups] = await Promise.all([
     getLeadSources(),
     getPipelineStages(),
     getProducts(),
     isAdmin ? getProfiles() : Promise.resolve([]),
     isAdmin ? getAuditLogs(50) : Promise.resolve([]),
+    isAdmin ? getGroups() : Promise.resolve([]),
   ]);
 
   return (
@@ -37,6 +40,7 @@ export default async function SettingsPage() {
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="profile">My Profile</TabsTrigger>
           {isAdmin && <TabsTrigger value="users">Users &amp; Roles</TabsTrigger>}
+          {isAdmin && <TabsTrigger value="groups">Groups</TabsTrigger>}
           <TabsTrigger value="pipeline">Pipeline Stages</TabsTrigger>
           <TabsTrigger value="sources">Lead Sources</TabsTrigger>
           <TabsTrigger value="products">Products</TabsTrigger>
@@ -53,6 +57,14 @@ export default async function SettingsPage() {
           <TabsContent value="users" className="mt-4">
             <Card><CardHeader><CardTitle className="text-base">Team Members</CardTitle></CardHeader>
               <CardContent><UsersTable users={users} /></CardContent>
+            </Card>
+          </TabsContent>
+        )}
+
+        {isAdmin && (
+          <TabsContent value="groups" className="mt-4">
+            <Card><CardHeader><CardTitle className="text-base">Groups</CardTitle></CardHeader>
+              <CardContent><GroupsManager groups={groups} users={users} /></CardContent>
             </Card>
           </TabsContent>
         )}

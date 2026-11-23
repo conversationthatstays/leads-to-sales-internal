@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { isDemoSession } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
+import { lostCategoryLabel } from "@/lib/constants";
 
 export interface LeadsBySource { name: string; count: number }
 export interface LeadsByStage { name: string; count: number; color: string }
@@ -108,7 +109,7 @@ export async function getLostReasons(): Promise<{ reason: string; count: number 
   if (await isDemoSession()) {
     const counts = new Map<string, number>();
     for (const l of demo.leads.filter((x) => x.status === "lost" && x.lost_reason)) {
-      const r = l.lost_reason ?? "Other";
+      const r = l.lost_category ? lostCategoryLabel(l.lost_category) : (l.lost_reason ?? "Other");
       counts.set(r, (counts.get(r) ?? 0) + 1);
     }
     return Array.from(counts.entries()).map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);
@@ -116,10 +117,10 @@ export async function getLostReasons(): Promise<{ reason: string; count: number 
 
   try {
     const supabase = await createClient();
-    const { data } = await supabase.from("leads").select("lost_reason").eq("status", "lost").not("lost_reason", "is", null);
+    const { data } = await supabase.from("leads").select("lost_reason, lost_category").eq("status", "lost");
     const counts = new Map<string, number>();
     for (const l of data ?? []) {
-      const reason = l.lost_reason ?? "Other";
+      const reason = l.lost_category ? lostCategoryLabel(l.lost_category) : (l.lost_reason ?? "Uncategorised");
       counts.set(reason, (counts.get(reason) ?? 0) + 1);
     }
     return Array.from(counts.entries()).map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);

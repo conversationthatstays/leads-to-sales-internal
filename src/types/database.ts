@@ -110,6 +110,7 @@ export interface Lead {
   status: LeadStatus;
   actual_sales_value: number | null;
   lost_reason: string | null;
+  lost_category?: string | null;
   lost_competitor: string | null;
   customer_id: string | null;
   created_by: string | null;

@@ -544,6 +544,7 @@ export async function markLeadWon(id: string, input: MarkWonInput, wonStageId: s
 }
 
 export interface MarkLostInput {
+  category: string;
   reason: string;
   competitor?: string;
   futureFollowUpDate?: string;
@@ -559,6 +560,7 @@ export async function markLeadLost(id: string, input: MarkLostInput, lostStageId
     lead.stage_id = lostStageId;
     lead.status = "lost";
     lead.lost_reason = input.reason;
+    lead.lost_category = input.category;
     lead.lost_competitor = input.competitor ?? null;
     lead.next_follow_up_at = input.futureFollowUpDate ?? null;
     lead.notes = input.notes ? `${lead.notes ?? ""}\n\n[Lost] ${input.notes}`.trim() : lead.notes;
@@ -585,6 +587,7 @@ export async function markLeadLost(id: string, input: MarkLostInput, lostStageId
       stage_id: lostStageId,
       status: "lost",
       lost_reason: input.reason,
+      lost_category: input.category,
       lost_competitor: input.competitor ?? null,
       next_follow_up_at: input.futureFollowUpDate ?? null,
       notes: input.notes ? `${lead.notes ?? ""}\n\n[Lost] ${input.notes}`.trim() : lead.notes,

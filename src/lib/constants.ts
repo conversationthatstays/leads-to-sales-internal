@@ -49,10 +49,28 @@ export const NOTIFICATION_LABELS: Record<NotificationType, string> = {
   task_assigned: "New Task Assigned",
 };
 
+/** Short, market-research-based list of why B2B deals fail. Keep it small on purpose. */
+export const LOST_CATEGORIES = [
+  { value: "price_too_high", label: "Price too high" },
+  { value: "chose_competitor", label: "Chose a competitor" },
+  { value: "no_budget", label: "No budget" },
+  { value: "no_response", label: "Stopped responding" },
+  { value: "bad_timing", label: "Bad timing / not now" },
+  { value: "no_need", label: "No real need" },
+  { value: "missing_feature", label: "Missing feature / requirement" },
+  { value: "poor_fit", label: "Not a good fit" },
+  { value: "other", label: "Other" },
+] as const;
+
+export function lostCategoryLabel(value: string | null | undefined): string {
+  return LOST_CATEGORIES.find((c) => c.value === value)?.label ?? "Uncategorised";
+}
+
 export const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard" },
   { href: "/leads", label: "Leads", icon: "Users" },
   { href: "/pipeline", label: "Pipeline", icon: "Kanban" },
+  { href: "/leads/lost", label: "Lost Leads", icon: "XCircle" },
   { href: "/follow-ups", label: "Follow-ups", icon: "PhoneCall" },
   { href: "/opportunities", label: "Opportunities", icon: "Target" },
   { href: "/quotations", label: "Quotations", icon: "FileText" },

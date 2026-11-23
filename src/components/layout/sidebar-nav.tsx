@@ -7,14 +7,14 @@ import { NAV_ITEMS } from "@/lib/constants";
 import {
   LayoutDashboard, Users, Kanban, PhoneCall, Target, FileText,
   Building2, ListChecks, BarChart3, UsersRound, Bell, Settings,
-  ChevronsLeft, TrendingUp,
+  ChevronsLeft, TrendingUp, XCircle,
 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSidebarStore } from "@/hooks/use-sidebar-store";
 
 const ICONS = {
   LayoutDashboard, Users, Kanban, PhoneCall, Target, FileText,
-  Building2, ListChecks, BarChart3, UsersRound, Bell, Settings,
+  Building2, ListChecks, BarChart3, UsersRound, Bell, Settings, XCircle,
 } as const;
 
 export function SidebarNav({ unreadCount = 0 }: { unreadCount?: number }) {

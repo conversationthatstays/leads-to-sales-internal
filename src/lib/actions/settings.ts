@@ -6,6 +6,7 @@ import { isDemoSession, DEMO_USER_COOKIE_NAME } from "@/lib/demo/mode";
 import * as demo from "@/lib/demo/store";
 import { cookies } from "next/headers";
 import type { AppRole, Profile } from "@/types/database";
+import { sendUserAddedEmail } from "@/lib/email/send-invite-email";
 
 export async function updateProfile(patch: { full_name?: string; phone?: string }) {
   if (await isDemoSession()) {
@@ -99,6 +100,20 @@ export async function inviteUserAction(input: {
     return { error: "Name and email are required" };
   }
 
+  // Get current admin user's name to personalize the notification email
+  let adminName = "Workspace Administrator";
+  try {
+    const supabase = await createClient();
+    const { data: { user: currentUser } } = await supabase.auth.getUser();
+    if (currentUser) {
+      const { data: prof } = await supabase.from("profiles").select("full_name").eq("id", currentUser.id).maybeSingle();
+      if (prof?.full_name) adminName = prof.full_name;
+      else if (currentUser.user_metadata?.full_name) adminName = currentUser.user_metadata.full_name;
+    }
+  } catch {
+    // fallback to default
+  }
+
   // 1. Interactive Demo Session Check
   if (await isDemoSession()) {
     const existing = demo.profiles.find((p) => p.email.toLowerCase() === email);
@@ -118,6 +133,16 @@ export async function inviteUserAction(input: {
       updated_at: demo.now(),
     };
     demo.profiles.push(newProfile);
+
+    // Send email notification saying user is added
+    await sendUserAddedEmail({
+      email,
+      fullName,
+      role: input.role,
+      password: initialPassword,
+      invitedByName: adminName,
+    });
+
     revalidatePath("/settings");
     return { success: true, profile: newProfile };
   }
@@ -147,7 +172,6 @@ export async function inviteUserAction(input: {
         },
       });
 
-
       if (authError) {
         // Fallback: check if user already existed in auth.users
         const { data: listData } = await admin.auth.admin.listUsers();
@@ -161,6 +185,16 @@ export async function inviteUserAction(input: {
             manager_id: input.manager_id ?? null,
             is_active: true,
           });
+
+          // Send email notification saying user is added
+          await sendUserAddedEmail({
+            email,
+            fullName,
+            role: input.role,
+            password: initialPassword,
+            invitedByName: adminName,
+          });
+
           revalidatePath("/settings");
           return { success: true };
         }
@@ -177,6 +211,15 @@ export async function inviteUserAction(input: {
           is_active: true,
         });
       }
+
+      // Send email notification saying user is added
+      await sendUserAddedEmail({
+        email,
+        fullName,
+        role: input.role,
+        password: initialPassword,
+        invitedByName: adminName,
+      });
 
       revalidatePath("/settings");
       return { success: true };
@@ -205,6 +248,15 @@ export async function inviteUserAction(input: {
     if (error) {
       return { error: error.message };
     }
+
+    // Send email notification saying user is added
+    await sendUserAddedEmail({
+      email,
+      fullName,
+      role: input.role,
+      password: initialPassword,
+      invitedByName: adminName,
+    });
 
     revalidatePath("/settings");
     return { success: true };

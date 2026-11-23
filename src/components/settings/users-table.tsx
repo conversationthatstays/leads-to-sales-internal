@@ -18,7 +18,7 @@ import {
 } from "@/lib/actions/settings";
 import { initials } from "@/lib/format";
 import { toast } from "sonner";
-import { UserPlus, ArrowRightLeft, Shield, UserCheck, Briefcase } from "lucide-react";
+import { UserPlus, ArrowRightLeft, Shield, UserCheck, Briefcase, Mail } from "lucide-react";
 
 export function UsersTable({ users }: { users: Profile[] }) {
   const [isPending, startTransition] = useTransition();
@@ -85,7 +85,10 @@ export function UsersTable({ users }: { users: Profile[] }) {
       if (result.error) {
         toast.error(result.error);
       } else {
-        toast.success(`User invited: ${fullName} (${email}) with password: ${password}`);
+        toast.success(`User added: ${fullName} (${email})`, {
+          description: `An official welcome email with login details was dispatched to ${email}.`,
+          duration: 6000,
+        });
         setInviteOpen(false);
       }
     });
@@ -181,11 +184,18 @@ export function UsersTable({ users }: { users: Profile[] }) {
                 )}
               </div>
 
+              <div className="rounded-lg border border-primary/20 bg-primary/5 p-2.5 flex items-start gap-2 text-xs text-muted-foreground">
+                <Mail className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+                <span>
+                  An official welcome email with login instructions, workspace link, and assigned profile will be dispatched automatically to this address.
+                </span>
+              </div>
 
               <DialogFooter className="pt-2">
                 <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>Cancel</Button>
-                <Button type="submit" disabled={isPending}>
-                  {isPending ? "Inviting…" : "Send Invite"}
+                <Button type="submit" disabled={isPending} className="gap-1.5">
+                  <Mail className="h-3.5 w-3.5" />
+                  {isPending ? "Adding & Sending Mail…" : "Add Member & Send Mail"}
                 </Button>
               </DialogFooter>
             </form>
