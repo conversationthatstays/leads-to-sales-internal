@@ -105,7 +105,7 @@ export async function signUpAction(
 
     // 2. Fallback to standard Supabase signUp if admin client is not configured
     const supabase = await createClient();
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://leads-to-sales-livid.vercel.app";
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
     const { data, error } = await supabase.auth.signUp({
       email,
       password,

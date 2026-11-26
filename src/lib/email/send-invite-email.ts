@@ -24,7 +24,7 @@ export async function sendUserAddedEmail({
   invitedByName = "Workspace Administrator",
 }: SendInviteEmailParams): Promise<EmailSendResult> {
   const roleName = ROLE_LABELS[role] || "Sales Team Member";
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://leads-to-sales-livid.vercel.app").trim().replace(/\/$/, "");
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").trim().replace(/\/$/, "");
   const loginUrl = `${siteUrl}/login`;
 
   const subject = `Welcome to Pipeline OS — You've been added as ${roleName}`;
