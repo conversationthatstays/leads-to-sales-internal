@@ -5,7 +5,35 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "cn"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
-const Select = SelectPrimitive.Root
+// Base UI shows the raw value (often a database ID) in the trigger unless it is
+// given a value -> label list, so build that list from the SelectItem children.
+function collectItems(
+  node: React.ReactNode,
+  out: { value: unknown; label: React.ReactNode }[] = []
+) {
+  React.Children.forEach(node, (child) => {
+    if (!React.isValidElement(child)) return
+    const props = child.props as { value?: unknown; children?: React.ReactNode }
+    if (child.type === SelectItem) out.push({ value: props.value, label: props.children })
+    else collectItems(props.children, out)
+  })
+  return out
+}
+
+function Select<Value, Multiple extends boolean | undefined = false>({
+  items,
+  children,
+  ...props
+}: SelectPrimitive.Root.Props<Value, Multiple>) {
+  return (
+    <SelectPrimitive.Root<Value, Multiple>
+      items={items ?? (collectItems(children) as { value: Value; label: React.ReactNode }[])}
+      {...props}
+    >
+      {children}
+    </SelectPrimitive.Root>
+  )
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (

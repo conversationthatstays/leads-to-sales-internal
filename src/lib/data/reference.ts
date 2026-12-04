@@ -20,15 +20,14 @@ export const getPipelineStages = cache(async (): Promise<PipelineStage[]> => {
 
   try {
     const supabase = await createClient();
-    const { data } = await supabase.from("pipeline_stages").select("*").eq("is_active", true).order("position");
-    const result = (data && data.length > 0)
-      ? (data as PipelineStage[])
-      : ([...demo.pipelineStages].sort((a, b) => a.position - b.position) as PipelineStage[]);
-    cachedStages = { data: result, expires: Date.now() + REFERENCE_CACHE_TTL_MS };
+    const { data, error } = await supabase.from("pipeline_stages").select("*").eq("is_active", true).order("position");
+    if (error) console.error("Error in getPipelineStages:", error.message);
+    const result = (data ?? []) as PipelineStage[];
+    if (result.length > 0) cachedStages = { data: result, expires: Date.now() + REFERENCE_CACHE_TTL_MS };
     return result;
   } catch (err) {
     console.error("Error in getPipelineStages:", err);
-    return [...demo.pipelineStages].sort((a, b) => a.position - b.position);
+    return [];
   }
 });
 
@@ -38,13 +37,14 @@ export const getLeadSources = cache(async (): Promise<LeadSource[]> => {
 
   try {
     const supabase = await createClient();
-    const { data } = await supabase.from("lead_sources").select("*").eq("is_active", true).order("name");
-    const result = (data && data.length > 0) ? (data as LeadSource[]) : demo.leadSources;
-    cachedSources = { data: result, expires: Date.now() + REFERENCE_CACHE_TTL_MS };
+    const { data, error } = await supabase.from("lead_sources").select("*").eq("is_active", true).order("name");
+    if (error) console.error("Error in getLeadSources:", error.message);
+    const result = (data ?? []) as LeadSource[];
+    if (result.length > 0) cachedSources = { data: result, expires: Date.now() + REFERENCE_CACHE_TTL_MS };
     return result;
   } catch (err) {
     console.error("Error in getLeadSources:", err);
-    return demo.leadSources;
+    return [];
   }
 });
 
@@ -54,13 +54,14 @@ export const getProducts = cache(async (): Promise<Product[]> => {
 
   try {
     const supabase = await createClient();
-    const { data } = await supabase.from("products").select("*").eq("is_active", true).order("name");
-    const result = (data && data.length > 0) ? (data as Product[]) : demo.products;
-    cachedProducts = { data: result, expires: Date.now() + REFERENCE_CACHE_TTL_MS };
+    const { data, error } = await supabase.from("products").select("*").eq("is_active", true).order("name");
+    if (error) console.error("Error in getProducts:", error.message);
+    const result = (data ?? []) as Product[];
+    if (result.length > 0) cachedProducts = { data: result, expires: Date.now() + REFERENCE_CACHE_TTL_MS };
     return result;
   } catch (err) {
     console.error("Error in getProducts:", err);
-    return demo.products;
+    return [];
   }
 });
 
@@ -70,13 +71,14 @@ export const getProfiles = cache(async (): Promise<Profile[]> => {
 
   try {
     const supabase = await createClient();
-    const { data } = await supabase.from("profiles").select("*").eq("is_active", true).order("full_name");
-    const result = (data && data.length > 0) ? (data as Profile[]) : demo.profiles;
-    cachedProfiles = { data: result, expires: Date.now() + REFERENCE_CACHE_TTL_MS };
+    const { data, error } = await supabase.from("profiles").select("*").eq("is_active", true).order("full_name");
+    if (error) console.error("Error in getProfiles:", error.message);
+    const result = (data ?? []) as Profile[];
+    if (result.length > 0) cachedProfiles = { data: result, expires: Date.now() + REFERENCE_CACHE_TTL_MS };
     return result;
   } catch (err) {
     console.error("Error in getProfiles:", err);
-    return demo.profiles;
+    return [];
   }
 });
 
